@@ -23,6 +23,18 @@
       "hash": "vXlqdsq8lbniIDAjCk5Y+ibbk2wDSlYSDsnsATc94YI=",
       "iter": 100000,
       "createdAt": "2026-11-28T09:12:04Z"
+    },
+    {
+      "id": "un2iswvl",
+      "email": "zafar.ali@netscribes.com",
+      "name": "Myntra",
+      "role": "admin",
+      "canViewContacts": true,
+      "active": true,
+      "salt": "ag3a/d7xPhSutSfKDJcWFw==",
+      "hash": "6IIAKribbHrNWJsCKMXGKMNOmpbGHr0CnK8dyDTfT+M=",
+      "iter": 100000,
+      "createdAt": "2026-12-14T04:59:36.481Z"
     }
   ]
 }
