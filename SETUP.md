@@ -9,8 +9,7 @@
 - Repo > Settings > Actions > General: Workflow permissions = **Read and write**.
 - Edit `src/config.ts` only if the owner/repo differs.
 - First logins (change them from Admin panel > Users, then delete the seeds):
-  `ajio@netscribes.com` / `Ajio@2026` (admin), `ajioclient@netscribes.com` / `AjioClient@2026` (client).
-  These are deliberately the same logins as the AJIO dashboard (copied `users.json`); rename them from Admin panel > Users when ready.
+  `myntra@netscribes.com` / `Myntra@2026` (admin), `myntraclient@netscribes.com` / `MyntraClient@2026` (client).
 - The repo starts with no seller data: log in as admin and upload the first Myntra workbook (same format as AJIO; `AJIO inventory` / `Existing on AJIO` headers are also accepted).
 
 ## 3. Weekly refresh
