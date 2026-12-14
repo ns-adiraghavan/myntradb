@@ -24,7 +24,7 @@ if len(sys.argv) >= 6 and sys.argv[1] == "add":
     cur = [u for u in cur if u["email"] != email.lower()] + [make(email, name, role, pw, role == "admin")]
     users = cur
 else:
-    users = [make("ajio@netscribes.com", "Netscribes Admin", "admin", "Ajio@2026", True),
-             make("ajioclient@netscribes.com", "Myntra Client", "client", "AjioClient@2026", False)]
+    users = [make("myntra@netscribes.com", "Netscribes Admin", "admin", "Myntra@2026", True),
+             make("myntraclient@netscribes.com", "Myntra Client", "client", "MyntraClient@2026", False)]
 OUT.write_text(json.dumps({"users": users}, indent=2) + "\n")
 print("wrote", OUT, [u["email"] for u in users])
