@@ -1,0 +1,28 @@
+{
+  "users": [
+    {
+      "id": "_DiFsRwC",
+      "email": "ajio@netscribes.com",
+      "name": "Netscribes Admin",
+      "role": "admin",
+      "canViewContacts": true,
+      "active": true,
+      "salt": "fEov+4HBkoUzpnWBD3CaWg==",
+      "hash": "AuDTEoXibu/+atS39fnVJvYUIWqEviLBy66mtbNfBgM=",
+      "iter": 100000,
+      "createdAt": "2026-11-28T09:12:04Z"
+    },
+    {
+      "id": "GozICKi5",
+      "email": "ajioclient@netscribes.com",
+      "name": "Myntra Client",
+      "role": "client",
+      "canViewContacts": false,
+      "active": true,
+      "salt": "UVenaeN+PjIBcc8E1owtgw==",
+      "hash": "vXlqdsq8lbniIDAjCk5Y+ibbk2wDSlYSDsnsATc94YI=",
+      "iter": 100000,
+      "createdAt": "2026-11-28T09:12:04Z"
+    }
+  ]
+}
