@@ -1,40 +1,28 @@
 {
   "users": [
     {
-      "id": "_DiFsRwC",
-      "email": "ajio@netscribes.com",
+      "id": "o0REJdQS",
+      "email": "myntra@netscribes.com",
       "name": "Netscribes Admin",
       "role": "admin",
       "canViewContacts": true,
       "active": true,
-      "salt": "fEov+4HBkoUzpnWBD3CaWg==",
-      "hash": "AuDTEoXibu/+atS39fnVJvYUIWqEviLBy66mtbNfBgM=",
+      "salt": "+/X1U29SLd/4SjFqOlf3dQ==",
+      "hash": "S/e6dCT6NQdhpPhV1i4NBD28pxxpj23Zvi5iNz7D16c=",
       "iter": 100000,
-      "createdAt": "2026-11-28T09:12:04Z"
+      "createdAt": "2026-12-14T05:00:12Z"
     },
     {
-      "id": "GozICKi5",
-      "email": "ajioclient@netscribes.com",
+      "id": "dm0km-h8",
+      "email": "myntraclient@netscribes.com",
       "name": "Myntra Client",
       "role": "client",
       "canViewContacts": false,
       "active": true,
-      "salt": "UVenaeN+PjIBcc8E1owtgw==",
-      "hash": "vXlqdsq8lbniIDAjCk5Y+ibbk2wDSlYSDsnsATc94YI=",
+      "salt": "kozkjUkMztUBxjKyL7jE/Q==",
+      "hash": "ExGcUfZGYTj2FcC8W1WsMoSVt4Oq8S5ELZ/A8PEGkK0=",
       "iter": 100000,
-      "createdAt": "2026-11-28T09:12:04Z"
-    },
-    {
-      "id": "un2iswvl",
-      "email": "zafar.ali@netscribes.com",
-      "name": "Myntra",
-      "role": "admin",
-      "canViewContacts": true,
-      "active": true,
-      "salt": "ag3a/d7xPhSutSfKDJcWFw==",
-      "hash": "6IIAKribbHrNWJsCKMXGKMNOmpbGHr0CnK8dyDTfT+M=",
-      "iter": 100000,
-      "createdAt": "2026-12-14T04:59:36.481Z"
+      "createdAt": "2026-12-14T05:00:12Z"
     }
   ]
 }
