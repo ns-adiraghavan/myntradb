@@ -1,0 +1,68 @@
+name: Refresh data
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "data/incoming/latest.xlsx"
+      - "data/incoming/restore.json"
+      - "public/data/users.json"
+      - "public/data/visibility.json"
+  workflow_dispatch:
+
+concurrency:
+  group: refresh-data
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+
+      - name: Decide what changed
+        id: flags
+        run: |
+          BEFORE="${{ github.event.before }}"
+          if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then CHANGED=""; else CHANGED=$(git diff --name-only "$BEFORE" "${{ github.sha }}" || true); fi
+          echo "$CHANGED"
+          echo "ingest=$(echo "$CHANGED" | grep -qx 'data/incoming/latest.xlsx' && echo 1 || echo 0)" >> "$GITHUB_OUTPUT"
+          echo "restore=$(echo "$CHANGED" | grep -qx 'data/incoming/restore.json' && echo 1 || echo 0)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: scripts/requirements.txt }
+      - run: pip install -r scripts/requirements.txt
+
+      - name: Ingest new workbook
+        if: steps.flags.outputs.ingest == '1'
+        run: python scripts/pipeline.py ingest
+
+      - name: Restore a previous version
+        if: steps.flags.outputs.ingest != '1' && steps.flags.outputs.restore == '1'
+        run: python scripts/pipeline.py restore
+
+      - name: Commit generated data
+        run: |
+          git config user.name "netscribes-data-bot"
+          git config user.email "data-bot@users.noreply.github.com"
+          git add public/data data/versions data/incoming
+          if git diff --cached --quiet; then echo "Nothing to commit"; else
+            git commit -m "data: refresh $(date -u +%Y-%m-%dT%H:%MZ)"
+            git pull --rebase origin main && git push
+          fi
+
+      - name: Sync data to EC2
+        if: env.EC2_HOST != ''
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          EC2_TARGET_DIR: ${{ secrets.EC2_TARGET_DIR }}
+        run: |
+          install -m 600 /dev/null key && printf '%s\n' "$EC2_SSH_KEY" > key
+          rsync -az --delete -e "ssh -i key -o StrictHostKeyChecking=accept-new" public/data/ "$EC2_USER@$EC2_HOST:$EC2_TARGET_DIR/data/"
+          rm -f key
