@@ -1,0 +1,4 @@
+{
+  "rewrites": [{ "source": "/((?!data/|assets/).*)", "destination": "/index.html" }],
+  "headers": [{ "source": "/data/(.*)", "headers": [{ "key": "Cache-Control", "value": "no-store" }] }]
+}
