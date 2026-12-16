@@ -68,8 +68,12 @@ export interface Meta {
   callDateRange: [string, string] | null;
   poolTotal: number;
   poolSheet: boolean;
+  /** Unique Seller IDs per lead group on the pool sheet, and how many of them have been called (absent in older versions). */
+  poolGroups?: { group: string; pool: number; called: number }[];
   /** sellers / mergedSellers are absent in versions built before tracker rows were merged per seller. */
   counts: { sellers?: number; trackerRows: number; mergedSellers?: number; uniqueIds: number; calendarRows: number; masterRows: number; interested: number };
+  /** Sheet names actually read (tracker / calendar / master / pool), null when absent. */
+  sheets?: Record<string, string | null>;
   sourceFile?: string;
   uploadedBy?: string | null;
 }
