@@ -4,6 +4,9 @@ Myntra dashboard pipeline - run by the GitHub Action (and runnable locally).
     python scripts/pipeline.py ingest    # data/incoming/latest.xlsx  -> new version (+diff), outputs rebuilt
     python scripts/pipeline.py restore   # data/incoming/restore.json -> make an old version current again
     python scripts/pipeline.py rebuild   # regenerate outputs from the active version
+                                         #   (the Action runs this when myntra_build.py / pipeline.py /
+                                         #   schema.json change, or on "Run workflow" - re-uploading an
+                                         #   identical workbook changes nothing on GitHub, so it would not)
     python scripts/pipeline.py prune     # apply the retention window
 
 Inputs : data/incoming/latest.xlsx, data/incoming/meta.json, data/incoming/restore.json
