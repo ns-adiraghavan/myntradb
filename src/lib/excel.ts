@@ -62,14 +62,14 @@ export async function checkWorkbook(file: File, currentRows?: number): Promise<C
   const tr = found.tracker!;
   const idc = tr.cols.get(schema.idHeader)!, dc = tr.cols.get("date of calling")!, bc = tr.cols.get("brand name")!;
   const rows = tr.rows.filter((r) => !blank(r[idc]));
-  // One seller = Seller ID + brand (same rule as the pipeline); repeated rows of a seller are merged there.
+  // One seller = one Seller ID (same rule as the pipeline and the workbook's Sort tab); each row is a call, merged there.
   const sellerRows = new Map<string, number>();
   const brandsById = new Map<string, Set<string>>();
   for (const r of rows) {
     const id = String(r[idc]).trim(), b = slug(r[bc]);
-    sellerRows.set(`${id}|${b}`, (sellerRows.get(`${id}|${b}`) ?? 0) + 1);
+    sellerRows.set(id, (sellerRows.get(id) ?? 0) + 1);
     if (!brandsById.has(id)) brandsById.set(id, new Set());
-    brandsById.get(id)!.add(b);
+    if (b) brandsById.get(id)!.add(b);
   }
   const counts = brandsById;
   const sharedIds = [...brandsById.values()].filter((s) => s.size > 1).length;
@@ -83,8 +83,8 @@ export async function checkWorkbook(file: File, currentRows?: number): Promise<C
   if (!rows.length) out.errors.push("The Seller Pool Tracker has no seller rows.");
   const n = sellerRows.size;
   if (currentRows && n < currentRows * 0.9) out.warnings.push(`This file has ${n.toLocaleString("en-IN")} sellers, ${Math.round((1 - n / currentRows) * 100)}% fewer than the live data (${currentRows.toLocaleString("en-IN")}). Make sure it is the full, cumulative workbook.`);
-  if (mergedSellers) out.warnings.push(`${mergedSellers} seller(s) (same Seller ID and brand) appear on more than one tracker row. Their rows are merged into one seller record (see Data quality).`);
-  if (sharedIds) out.warnings.push(`${sharedIds} Seller ID(s) are used for more than one brand. Each brand is counted as its own seller (see Data quality).`);
+  if (mergedSellers) out.warnings.push(`${mergedSellers} seller(s) were called more than once. Each Seller ID becomes one seller record showing its latest call (see Data quality).`);
+  if (sharedIds) out.warnings.push(`${sharedIds} Seller ID(s) are logged with more than one brand name. Each is still counted once, with the latest call's brand (see Data quality).`);
   if (!dates.length) out.warnings.push('No readable "Date of calling" values were found; date-wise views will be empty.');
   return out;
 }
