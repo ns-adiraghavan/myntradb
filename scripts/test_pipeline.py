@@ -32,19 +32,21 @@ def raw_tracker(path):
     return t, hi
 t, HDR = raw_tracker(xlsx)
 t["id"] = t["netscribes seller id"].astype(str).str.strip()
-t["seller"] = t["id"] + "|" + t["brand name"].fillna("").astype(str).str.lower().str.replace(r"[^a-z0-9]", "", regex=True)
+t["seller"] = t["id"]  # one seller = one Netscribes Seller ID (the workbook's Sort tab)
 t["cd"] = pd.to_datetime(t["date of calling"], errors="coerce")
 t["disp"] = t["call disposition"].astype(str).str.strip().str.lower().where(t["call disposition"].notna())
-t["row_int"] = t["interested date"].notna() | t["disp"].eq("interested for onboarding")
+INTERESTED = {"interested for onboarding", "onboarding process wip", "seller registration submitted"}
 t["att"] = pd.to_numeric(t["attempted"], errors="coerce")
 t["_order"] = range(len(t))
-# latest Date of calling wins, blanks filled from earlier rows  ==  groupby().last() after a stable sort (no date = oldest)
-srt = t.sort_values(["cd", "_order"], na_position="first", kind="stable")
+t["_neg"] = [-i for i in range(len(t))]
+# latest Date of calling wins, top-most row on the same date, blanks filled from earlier rows
+#   ==  groupby().last() after a stable sort by (date, -sheet order) (no date = oldest)
+srt = t.sort_values(["cd", "_neg"], na_position="first", kind="stable")
 g = srt.groupby("seller", sort=False)
 m = g.last()
-m["interested"] = g["row_int"].any()
 m["att_max"] = g["att"].max()
 m["idate_min"] = pd.to_datetime(g["interested date"].min(), errors="coerce")
+m["interested"] = m["disp"].isin(INTERESTED) | m["idate_min"].notna()  # the LATEST call decides (or a dated milestone)
 rows = json.loads((ROOT / "public/data/sellers.json").read_text(encoding="utf-8"))["rows"]
 meta = json.loads((ROOT / "public/data/meta.json").read_text(encoding="utf-8"))
 by_key = {r["key"]: r for r in rows}
@@ -95,7 +97,8 @@ for k in ref:
     else:
         check(k, got[k], ref[k])
 check("unique keys", len({r["key"] for r in rows}), len(rows))
-check("key format id|brand, no '#' suffix", sum("#" in r["key"] or "|" not in r["key"] for r in rows), 0)
+check("key = Seller ID", sum(r["key"] != r["id"] for r in rows), 0)
+check("sellers = unique Seller IDs", len(rows), t["id"].nunique())
 check("meta sellers = rows", meta["counts"].get("sellers"), len(rows))
 check("meta trackerRows = raw rows", meta["counts"]["trackerRows"], len(t))
 check("no PII in sellers.json", any(k in r for r in rows for k in ("email", "phone", "altPhone")), False)
@@ -115,6 +118,12 @@ mt = merge_tracker_rows([
 check("tracker merge: latest call date wins", (mt["callDate"], mt["connectivity"]), ("2026-11-25", "Connected"))
 check("tracker merge: blanks filled from earlier rows", mt["agentRemark"], "first")
 check("tracker merge: attempts = max, earliest interested date", (mt["attempts"], mt["interestedDate"]), (3, "2026-11-21"))
+tie = merge_tracker_rows([
+    (4, {"id": "2", "brand": "Beta", "callDate": "2026-12-15", "disposition": "Interested for Onboarding"}),
+    (9, {"id": "2", "brand": "Beta", "callDate": "2026-12-15", "disposition": "RNR (Ring No Response)"}),
+    (1, {"id": "2", "brand": "Beta", "callDate": "2026-12-10", "disposition": "Not Interested"}),
+])
+check("tracker merge: same latest date -> top-most row wins (Sort tab rule)", tie["disposition"], "Interested for Onboarding")
 mc = merge_calendar_rows([
     (0, {"scp": "Pending", "regDate": "2026-11-28", "meetingDate": "2026-11-22", "meetingTime": "10:00", "calStatus": "RNR"}),
     (1, {"scp": "Done", "regDate": "2026-11-25", "meetingDate": None, "calStatus": None}),
@@ -184,7 +193,7 @@ s = d["summary"]
 print("diff summary", {k: s[k] for k in ("added", "removed", "changed", "cells")}, list(s["fields"])[:6])
 check("diff removed=1", s["removed"], 1)
 check("diff changed>=2", s["changed"] >= 2, True)
-check("diff keys keep the id|brand format", all("#" not in r["key"] for r in d["rows"]), True)
+check("diff keys are Seller IDs", all(r["key"] == r["id"] for r in d["rows"]), True)
 mf = json.loads((tmp / "public/data/versions.json").read_text())
 check("active=v0002", mf["activeId"], "v0002")
 (tmp / "data/incoming/restore.json").write_text(json.dumps({"version": "v0001", "requestedBy": "a@x"}))
