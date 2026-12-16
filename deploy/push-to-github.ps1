@@ -49,6 +49,11 @@ foreach ($f in $files) {
     if ($sha -and ($sha -eq (Get-GitBlobSha $f.FullName))) {
         $skipped++; Write-Host ("{0,-8} {1}" -f "SKIP", $apiPath) -ForegroundColor DarkGray; continue
     }
+    # Live data (published versions, logins, tab visibility) is owned by the Admin panel and the Action once it exists
+    # on GitHub: only seed it, never overwrite it with this folder's starter copies.
+    if ($sha -and ($apiPath -like 'public/data/*' -or $apiPath -like 'data/*')) {
+        $skipped++; Write-Host ("{0,-8} {1}" -f "KEEP", "$apiPath (live data on GitHub left as is)") -ForegroundColor DarkYellow; continue
+    }
     $b64  = [Convert]::ToBase64String([System.IO.File]::ReadAllBytes($f.FullName))
     $body = @{ message = "sync: $apiPath"; content = $b64; branch = $BRANCH }
     if ($sha) { $body.sha = $sha }
