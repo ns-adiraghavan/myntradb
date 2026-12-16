@@ -41,7 +41,15 @@ t["_order"] = range(len(t))
 t["_neg"] = [-i for i in range(len(t))]
 # latest Date of calling wins, top-most row on the same date, blanks filled from earlier rows
 #   ==  groupby().last() after a stable sort by (date, -sheet order) (no date = oldest)
-srt = t.sort_values(["cd", "_neg"], na_position="first", kind="stable")
+#   on the latest date: top-most row, unless it is a "yes" and a same-day row is further along (Registration > WIP > Interested)
+PR = {"interested for onboarding": 1, "onboarding process wip": 2, "seller registration submitted": 3}
+t["_rank"] = t["disp"].map(PR).fillna(0)
+t["_win"] = False
+for _, grp in t[t["cd"].eq(t.groupby("seller")["cd"].transform("max"))].groupby("seller"):
+    top = grp.loc[grp["_order"].idxmin()]
+    win = grp.sort_values(["_rank", "_neg"]).index[-1] if top["_rank"] > 0 else top.name
+    t.at[win, "_win"] = True
+srt = t.sort_values(["_win", "cd", "_neg"], na_position="first", kind="stable")
 g = srt.groupby("seller", sort=False)
 m = g.last()
 m["att_max"] = g["att"].max()
@@ -124,6 +132,17 @@ tie = merge_tracker_rows([
     (1, {"id": "2", "brand": "Beta", "callDate": "2026-12-10", "disposition": "Not Interested"}),
 ])
 check("tracker merge: same latest date -> top-most row wins (Sort tab rule)", tie["disposition"], "Interested for Onboarding")
+tie2 = merge_tracker_rows([
+    (3, {"id": "3", "brand": "Gamma", "callDate": "2026-12-15", "disposition": "Interested for Onboarding"}),
+    (8, {"id": "3", "brand": "Gamma", "callDate": "2026-12-15", "disposition": "Seller Registration Submitted"}),
+    (9, {"id": "3", "brand": "Gamma", "callDate": "2026-12-15", "disposition": "RNR (Ring No Response)"}),
+])
+check("tracker merge: same day, a further-along 'yes' beats the top-most 'yes'", tie2["disposition"], "Seller Registration Submitted")
+tie3 = merge_tracker_rows([
+    (3, {"id": "4", "brand": "Delta", "callDate": "2026-12-15", "disposition": "Not Interested"}),
+    (8, {"id": "4", "brand": "Delta", "callDate": "2026-12-15", "disposition": "Interested for Onboarding"}),
+])
+check("tracker merge: same day, a 'yes' does not override a top-most 'no'", tie3["disposition"], "Not Interested")
 mc = merge_calendar_rows([
     (0, {"scp": "Pending", "regDate": "2026-11-28", "meetingDate": "2026-11-22", "meetingTime": "10:00", "calStatus": "RNR"}),
     (1, {"scp": "Done", "regDate": "2026-11-25", "meetingDate": None, "calStatus": None}),
