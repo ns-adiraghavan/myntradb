@@ -8,9 +8,9 @@ import { num, pct } from "../lib/format";
 import type { TabProps } from "./columns";
 
 export const DEFINITIONS: [string, string][] = [
-  ["Seller record", "One row on the Seller Pool Tracker (a Netscribes Seller ID + brand). Where two brands share one Seller ID each is counted separately and flagged for the team."],
+  ["Seller record", "One Netscribes Seller ID. Each tracker row is a call; the seller shows its latest call (latest Date of calling, top-most row on the same date), as on the workbook's Sort tab. An ID logged with more than one brand name is still one seller (latest brand shown) and is flagged for the team."],
   ["Dating", "Each metric uses its own activity date: calls by Date of calling, registrations by Registration Date, go-live by Catalogue Go-Live Date, and so on. Weeks run Monday to Sunday."],
-  ["Interested", "A seller with an Interested Date, or whose logged disposition is Interested for Onboarding, Onboarding Process WIP or Seller Registration Submitted (on any of its call rows). Where the logged call disposition disagrees with a later Interested Date, the dated milestone wins. Date-wise views use the Interested Date, or the call date when it is blank."],
+  ["Interested", "A seller with an Interested Date, or whose LATEST call is Interested for Onboarding, Onboarding Process WIP or Seller Registration Submitted. A seller interested on an earlier call but not on the latest one is not counted (listed under Data quality). Where the logged call disposition disagrees with a later Interested Date, the dated milestone wins. Date-wise views use the Interested Date, or the call date when it is blank."],
   ["Interested (SAM service)", "Shown as its own disposition and not counted as onboarding interest."],
   ["Connected / RNR / Not reachable", "From the Connectivity Status logged on the call."],
   ["Callbacks, Not interested", "Call outcomes after the interested rule above is applied (so a seller who later became interested is not also counted as a callback)."],
@@ -23,7 +23,7 @@ export const DEFINITIONS: [string, string][] = [
 const SLOTS = ["contacted", "connected", "notInterested", "callback", "registration", "activation", "upload", "liveOptions", "golive"] as const;
 const LATE = new Set<string>(["activation", "upload", "liveOptions", "golive"]);
 const LATE_STAGES = new Set(["Cataloguing", "Inventory Upload", "Catalogue Go-Live"]);
-const DISPOSITIONS = ["Interested for Onboarding", "Call Back Requested", "Not Interested", "RNR (No Response)", "Not Reachable / Switched Off", "Picked & Disconnected"];
+const DISPOSITIONS = ["RNR (No Response)", "Not Reachable / Switched Off", "Not Interested", "Picked & Disconnected", "Call Back Requested", "Interested for Onboarding", "Onboarding Process WIP", "Seller Registration Submitted"];
 // Activity-chart lines: the first three always show; later milestones join the chart as soon as they have data in the selected period.
 const LINES: { key: "contacted" | "connected" | "interested" | "registrations" | "activations" | "uploads" | "goLive"; label: string; always?: boolean }[] = [
   { key: "contacted", label: "Contacted", always: true }, { key: "connected", label: "Connected", always: true }, { key: "interested", label: "Interested", always: true },
