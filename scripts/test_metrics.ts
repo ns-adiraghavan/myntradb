@@ -27,7 +27,11 @@ t["cd"]=pd.to_datetime(t["date of calling"],errors="coerce"); t["o"]=[-x for x i
 t["d"]=t["call disposition"].astype(str).str.strip().str.lower().where(t["call disposition"].notna())
 INT={"interested for onboarding","onboarding process wip","seller registration submitted"}
 t["att"]=pd.to_numeric(t["attempted"],errors="coerce")
-g=t.sort_values(["cd","o"],na_position="first",kind="stable").groupby("seller",sort=False)
+PR={"interested for onboarding":1,"onboarding process wip":2,"seller registration submitted":3}
+t["rk"]=t["d"].map(PR).fillna(0); t["w"]=False
+for _,q in t[t["cd"].eq(t.groupby("seller")["cd"].transform("max"))].groupby("seller"):
+    top=q.loc[q["o"].idxmax()]; t.at[(q.sort_values(["rk","o"]).index[-1] if top["rk"]>0 else top.name),"w"]=True
+g=t.sort_values(["w","cd","o"],na_position="first",kind="stable").groupby("seller",sort=False)
 m=g.last(); i=m["d"].isin(INT)|g["interested date"].min().notna(); a=g["att"].max()
 # interest the pipeline takes from Sheet8 (tracker Interested Date blank) - see test_pipeline.py
 pl={r["key"]:r for r in json.load(open("public/data/sellers.json",encoding="utf-8"))["rows"]}
