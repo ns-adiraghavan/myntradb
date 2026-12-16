@@ -10,7 +10,7 @@ import { sellerColumns, type TabProps } from "./columns";
 
 // Known values are listed so a category with no sellers yet still shows as 0 and fills in once it is populated.
 const CONNECTIVITY = ["Connected", "RNR (No Response)", "Not Reachable / Switched Off"];
-const DISPOSITIONS = ["Interested for Onboarding", "Call Back Requested", "Not Interested", "RNR (No Response)", "Not Reachable / Switched Off", "Picked & Disconnected"];
+const DISPOSITIONS = ["RNR (No Response)", "Not Reachable / Switched Off", "Not Interested", "Picked & Disconnected", "Call Back Requested", "Interested for Onboarding", "Onboarding Process WIP", "Seller Registration Submitted"];
 
 /** Lead-group buckets from the pool sheet: unique Seller IDs, called at least once, still to call. Whole dataset, not filtered. */
 function PoolCoverage({ groups }: { groups: { group: string; pool: number; called: number }[] }) {
