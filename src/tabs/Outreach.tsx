@@ -12,7 +12,30 @@ import { sellerColumns, type TabProps } from "./columns";
 const CONNECTIVITY = ["Connected", "RNR (No Response)", "Not Reachable / Switched Off"];
 const DISPOSITIONS = ["Interested for Onboarding", "Call Back Requested", "Not Interested", "RNR (No Response)", "Not Reachable / Switched Off", "Picked & Disconnected"];
 
-export default function Outreach({ rows, win }: TabProps) {
+/** Lead-group buckets from the pool sheet: unique Seller IDs, called at least once, still to call. Whole dataset, not filtered. */
+function PoolCoverage({ groups }: { groups: { group: string; pool: number; called: number }[] }) {
+  const tot = groups.reduce((a, g) => ({ pool: a.pool + g.pool, called: a.called + g.called }), { pool: 0, called: 0 });
+  const row = (name: string, pool: number, called: number) => (
+    <>
+      <td>{name}</td><td className="r">{num(pool)}</td><td className="r">{num(called)}</td><td className="r">{num(pool - called)}</td>
+      <td className="cov">
+        <span className="cov-track"><span className="cov-fill" style={{ width: `${pool ? (called / pool) * 100 : 0}%` }} /></span>
+        <span className="cov-val">{pct(pool ? called / pool : 0)}</span>
+      </td>
+    </>
+  );
+  return (
+    <div className="tbl-wrap" style={{ maxHeight: "none" }}>
+      <table className="t">
+        <thead><tr><th>Lead group</th><th className="r">Pool (unique IDs)</th><th className="r">Called</th><th className="r">Not yet called</th><th>Coverage</th></tr></thead>
+        <tbody>{groups.map((g) => <tr key={g.group}>{row(g.group, g.pool, g.called)}</tr>)}</tbody>
+        <tfoot><tr>{row("Total", tot.pool, tot.called)}</tr></tfoot>
+      </table>
+    </div>
+  );
+}
+
+export default function Outreach({ rows, win, meta }: TabProps) {
   const ui = useUi();
   const k = useMemo(() => kpis(rows, win), [rows, win]);
   const called = useMemo(() => list(rows, "contacted", win), [rows, win]);
@@ -27,6 +50,13 @@ export default function Outreach({ rows, win }: TabProps) {
         <Kpi label="Not reachable / off" value={num(k.notReachable)} onClick={() => ui.openDrill("Not reachable / switched off", list(rows, "notReachable", win))} />
         <Kpi label="Callbacks required" value={num(k.callbacks)} onClick={() => ui.openDrill("Callbacks required", list(rows, "callback", win))} />
       </div>
+
+      {!!meta.poolGroups?.length && (
+        <>
+          <SectionTitle title="Pool coverage by lead group" sub={`Unique Seller IDs on the ${meta.sheets?.pool ?? "pool"} sheet that have been called at least once. Whole dataset: filters and dates do not apply.`} />
+          <Card><PoolCoverage groups={meta.poolGroups} /></Card>
+        </>
+      )}
 
       <SectionTitle title="Call outcomes" sub={`Among ${num(called.length)} sellers called in the selected period`} />
       <div className="grid g3">
