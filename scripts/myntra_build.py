@@ -1,5 +1,7 @@
 """
 Myntra x Netscribes - Seller Pool dashboard: workbook -> clean, joined seller rows.
+Pushing a change to this file (or pipeline.py / schema.json) makes the refresh Action rebuild the live data from the
+active version, so new rules show on the dashboard without re-uploading the workbook.
 
 Pure functions, no file output. `pipeline.py` writes the JSON and handles versions.
 
