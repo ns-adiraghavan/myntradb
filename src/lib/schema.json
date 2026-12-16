@@ -1,10 +1,10 @@
 {
-  "_comment": "Shared by scripts/myntra_build.py (pipeline) and src/lib/excel.ts (browser upload validation). Headers are matched after normalisation: first line only, lower-cased, whitespace collapsed. A repeated header gets a '#2' suffix (Tracker has two 'Brand Name' columns: the first is the seller's store handle, the second is the brand name on the competitor platform). 'aliases' lists other spellings of the same column (newer workbook headers); the key is the original header so older versions still restore. Sheet7 / Sheet8 are optional: without Sheet7 the pool total is the number of unique Seller IDs.",
+  "_comment": "Shared by scripts/myntra_build.py (pipeline) and src/lib/excel.ts (browser upload validation). Headers are matched after normalisation: first line only, lower-cased, whitespace collapsed. A repeated header gets a '#2' suffix (Tracker has two 'Brand Name' columns: the first is the seller's store handle, the second is the brand name on the competitor platform). 'aliases' lists other spellings of the same column (newer workbook headers); the key is the original header so older versions still restore. Sheet8 and the pool sheet are optional. The pool sheet (Lead Group Info: Internal Seller ID + Group) has its own idHeader; without it the pool total is the number of unique Seller IDs. A sheet-level idHeader overrides the top-level one.",
   "sheets": {
     "tracker":  { "names": ["Seller Pool Tracker"], "required": true,  "label": "Seller Pool Tracker" },
     "calendar": { "names": ["Interested Calendar Sheet"], "required": true,  "label": "Interested Calendar Sheet" },
     "master":   { "names": ["Sheet8", "Seller Master", "Onboarding Tracker"], "required": false, "label": "Seller Master / Onboarding Tracker (Sheet8)" },
-    "pool":     { "names": ["Sheet7"], "required": false, "label": "Seller pool list (Sheet7)" }
+    "pool":     { "names": ["Lead Group Info", "Seller Pool"], "required": false, "label": "Seller pool + lead group (Lead Group Info)", "idHeader": "internal seller id" }
   },
   "idHeader": "netscribes seller id",
   "tracker": {
@@ -37,6 +37,7 @@
     "current stage": { "field": "stage", "required": true },
     "priority": { "field": "priority" },
     "remarks": { "field": "remarks" },
+    "bu lead comment": { "field": "buComment" },
     "interested date": { "field": "interestedDate", "required": true, "type": "date" },
     "registration date": { "field": "regDate", "required": true, "type": "date" },
     "account activation date": { "field": "activationDate", "required": true, "type": "date" },
@@ -51,7 +52,7 @@
   "calendar": {
     "netscribes seller id": { "field": "id", "required": true },
     "brand name": { "field": "brand", "required": true },
-    "allocations": { "field": "agent" },
+    "allocations": { "field": "agent", "aliases": ["allocation"] },
     "meeting schedule date": { "field": "meetingDate", "type": "date" },
     "schedule time": { "field": "meetingTime", "type": "time" },
     "google meet schedule": { "field": "meetLink" },
@@ -86,7 +87,7 @@
     "live option count": { "field": "liveOptions", "type": "num" }
   },
   "pool": {
-    "netscribes seller id": { "field": "id", "required": true },
-    "seller name": { "field": "name" }
+    "internal seller id": { "field": "id", "required": true },
+    "group": { "field": "group" }
   }
 }
