@@ -122,6 +122,8 @@ DISPOSITION = {
 # Logged dispositions that mean the seller said yes (the later two are further along than plain interest).
 INTERESTED_DISPOSITIONS = {"Interested for Onboarding", "Onboarding Process WIP", "Seller Registration Submitted"}
 INTERESTED_SLUGS = {slug(v) for v in INTERESTED_DISPOSITIONS}
+# Onboarding progression among those, used to break a tie between two "yes" calls on the same day.
+PROGRESS_RANK = {"interestedforonboarding": 1, "onboardingprocesswip": 2, "sellerregistrationsubmitted": 3}
 MODE = {"phone": "Phone", "convox": "Convox", "whatsapp": "WhatsApp", "ubona": "UBONA (dialer)"}
 LEVEL = {"hot": "Hot", "warm": "Warm", "cold": "Cold"}
 EXISTING = {"yes": "Yes", "no": "No", "pending": "Yet to identify"}
@@ -317,11 +319,20 @@ def same_brand_score(a, b) -> int:
 def merge_tracker_rows(group):
     """group: [(sheet_index, row)] of one seller (same Seller ID).
     The row with the latest Date of calling wins; on the same date the TOP-most row wins (same rule as the
-    workbook's Sort tab: tracker sorted by date, newest first, first match per ID). Its blanks are filled from
-    older rows (rows without a call date count as oldest). Attempts = max; Interested Date = earliest."""
+    workbook's Sort tab: tracker sorted by date, newest first, first match per ID) - except that when that row is
+    already a "yes" (Interested / Onboarding WIP / Registration Submitted), a same-day row further along that
+    progression wins (e.g. Interested then Seller Registration Submitted on one day -> Registration Submitted).
+    Its blanks are filled from older rows (rows without a call date count as oldest).
+    Attempts = max; Interested Date = earliest."""
     if len(group) == 1:
         return dict(group[0][1])
     ordered = sorted(group, key=lambda x: (x[1].get("callDate") or "", -x[0]))
+    last_day = [x for x in ordered if (x[1].get("callDate") or "") == (ordered[-1][1].get("callDate") or "")]
+    top = min(last_day, key=lambda x: x[0])
+    win = top
+    if slug(top[1].get("disposition") or "") in PROGRESS_RANK:
+        win = max(last_day, key=lambda x: (PROGRESS_RANK.get(slug(x[1].get("disposition") or ""), 0), -x[0]))
+    ordered = [x for x in ordered if x is not win] + [win]  # the winning call is applied last
     t = {}
     for _, r in ordered:
         for f, v in r.items():
