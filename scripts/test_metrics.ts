@@ -10,8 +10,8 @@ import type { Seller } from "../src/data/types";
 const xlsx = process.argv[2] ?? "data/incoming/latest.xlsx";
 const rows: Seller[] = JSON.parse(readFileSync("public/data/sellers.json", "utf8")).rows;
 const meta = JSON.parse(readFileSync("public/data/meta.json", "utf8"));
-// Reference: own header detection + merge (one seller = Seller ID + brand; latest call date wins, blanks filled
-// from earlier rows; interested if any row is; attempts = max).
+// Reference: own header detection + merge (one seller = Seller ID; latest call date wins, top-most row on the same
+// date (Sort tab rule), blanks filled from earlier rows; interested if the LATEST call is (or a dated milestone); attempts = max).
 const py = `
 import pandas as pd, json, re, sys, warnings; warnings.filterwarnings("ignore")
 raw=pd.read_excel(sys.argv[1],sheet_name="Seller Pool Tracker",header=None)
@@ -22,13 +22,13 @@ for c in raw.iloc[hi]:
     seen[n]=seen.get(n,0)+1; cols.append(n if seen[n]==1 else n+"#"+str(seen[n]))
 t=raw.iloc[hi+1:].copy(); t.columns=cols
 t=t[t["netscribes seller id"].notna()&(t["netscribes seller id"].astype(str).str.strip()!="")].copy()
-t["seller"]=t["netscribes seller id"].astype(str).str.strip()+"|"+t["brand name"].fillna("").astype(str).str.lower().str.replace(r"[^a-z0-9]","",regex=True)
-t["cd"]=pd.to_datetime(t["date of calling"],errors="coerce"); t["o"]=range(len(t))
+t["seller"]=t["netscribes seller id"].astype(str).str.strip()
+t["cd"]=pd.to_datetime(t["date of calling"],errors="coerce"); t["o"]=[-x for x in range(len(t))]
 t["d"]=t["call disposition"].astype(str).str.strip().str.lower().where(t["call disposition"].notna())
-t["ri"]=t["interested date"].notna()|t["d"].eq("interested for onboarding")
+INT={"interested for onboarding","onboarding process wip","seller registration submitted"}
 t["att"]=pd.to_numeric(t["attempted"],errors="coerce")
 g=t.sort_values(["cd","o"],na_position="first",kind="stable").groupby("seller",sort=False)
-m=g.last(); i=g["ri"].any(); a=g["att"].max()
+m=g.last(); i=m["d"].isin(INT)|g["interested date"].min().notna(); a=g["att"].max()
 # interest the pipeline takes from Sheet8 (tracker Interested Date blank) - see test_pipeline.py
 pl={r["key"]:r for r in json.load(open("public/data/sellers.json",encoding="utf-8"))["rows"]}
 i=i|pd.Series([bool(pl.get(k,{}).get("interested")) and pd.isna(m.at[k,"interested date"]) and not i[k] for k in m.index],index=m.index)
@@ -50,7 +50,7 @@ let fails = 0;
 const eq = (name: string, got: unknown, want: unknown) => { const ok = got === want; if (!ok) fails++; console.log(ok ? "PASS" : "FAIL", name, got, ok ? "" : `(expected ${want})`); };
 
 const k = kpis(rows, OPEN);
-eq("contacted = sellers (ID + brand)", k.contacted, ref.allocated);
+eq("contacted = sellers (unique Seller IDs)", k.contacted, ref.allocated);
 eq("meta.counts.sellers = rows", meta.counts.sellers, rows.length);
 eq("connected", k.connected, ref.connected);
 eq("interested", k.interested, ref.interested);
