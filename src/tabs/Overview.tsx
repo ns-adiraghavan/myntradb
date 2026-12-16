@@ -10,7 +10,7 @@ import type { TabProps } from "./columns";
 export const DEFINITIONS: [string, string][] = [
   ["Seller record", "One row on the Seller Pool Tracker (a Netscribes Seller ID + brand). Where two brands share one Seller ID each is counted separately and flagged for the team."],
   ["Dating", "Each metric uses its own activity date: calls by Date of calling, registrations by Registration Date, go-live by Catalogue Go-Live Date, and so on. Weeks run Monday to Sunday."],
-  ["Interested", "A seller with an Interested Date, or whose disposition is Interested for Onboarding. Where the logged call disposition disagrees with a later Interested Date, the dated milestone wins. Date-wise views use the Interested Date, or the call date when it is blank."],
+  ["Interested", "A seller with an Interested Date, or whose logged disposition is Interested for Onboarding, Onboarding Process WIP or Seller Registration Submitted (on any of its call rows). Where the logged call disposition disagrees with a later Interested Date, the dated milestone wins. Date-wise views use the Interested Date, or the call date when it is blank."],
   ["Interested (SAM service)", "Shown as its own disposition and not counted as onboarding interest."],
   ["Connected / RNR / Not reachable", "From the Connectivity Status logged on the call."],
   ["Callbacks, Not interested", "Call outcomes after the interested rule above is applied (so a seller who later became interested is not also counted as a callback)."],
