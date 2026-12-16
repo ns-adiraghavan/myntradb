@@ -14,12 +14,12 @@ export interface Check {
 }
 
 /** Header -> column index, keyed by the schema's canonical header (aliases resolved; a repeated header gets '#2'). */
-function table(wb: XLSX.WorkBook, names: string[], spec: Spec) {
-  const sheetName = wb.SheetNames.find((n) => names.some((x) => x.toLowerCase() === n.trim().toLowerCase()));
+function table(wb: XLSX.WorkBook, names: string[], spec: Spec, idHeader: string) {
+  const sheetName = names.map((x) => wb.SheetNames.find((n) => x.toLowerCase() === n.trim().toLowerCase())).find(Boolean);
   if (!sheetName) return null;
   const aoa = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[sheetName], { header: 1, raw: true, defval: null });
-  const hi = aoa.slice(0, 25).findIndex((r) => r.some((c) => norm(c) === schema.idHeader));
-  if (hi < 0) return { sheetName, headerRow: -1, cols: new Map<string, number>(), rows: [] as unknown[][] };
+  const hi = aoa.slice(0, 25).findIndex((r) => r.some((c) => norm(c) === idHeader));
+  if (hi < 0) return { sheetName, headerRow: -1, cols: new Map<string, number>(), rows: [] as unknown[][], idHeader };
   const alias = new Map<string, string>();
   for (const [k, v] of Object.entries(spec)) { alias.set(k, k); for (const a of v.aliases ?? []) alias.set(a, k); }
   const seen: Record<string, number> = {};
@@ -31,8 +31,9 @@ function table(wb: XLSX.WorkBook, names: string[], spec: Spec) {
     const key = alias.get(raw) ?? raw;
     if (!cols.has(key)) cols.set(key, j);
   });
-  return { sheetName, headerRow: hi, cols, rows: aoa.slice(hi + 1) };
+  return { sheetName, headerRow: hi, cols, rows: aoa.slice(hi + 1), idHeader };
 }
+const titleCase = (s: string) => s.replace(/\b\w/g, (c) => c.toUpperCase());
 
 export async function checkWorkbook(file: File, currentRows?: number): Promise<Check> {
   const out: Check = { errors: [], warnings: [] };
@@ -43,11 +44,11 @@ export async function checkWorkbook(file: File, currentRows?: number): Promise<C
   const found: Record<string, ReturnType<typeof table>> = {};
   for (const [key, sh] of Object.entries(schema.sheets)) {
     const spec = (schema as unknown as Record<string, Spec>)[key];
-    const t = table(wb, sh.names, spec);
+    const t = table(wb, sh.names, spec, (sh as { idHeader?: string }).idHeader ?? schema.idHeader);
     found[key] = t;
-    // Sheet7 / Sheet8 are optional and no longer part of the standard workbook: their absence is not worth a warning.
+    // Sheet8 and the pool sheet are optional: their absence is not worth a warning.
     if (!t) { if (sh.required) out.errors.push(`Missing sheet: "${sh.names[0]}".`); continue; }
-    if (t.headerRow < 0) { (sh.required ? out.errors : out.warnings).push(`Sheet "${t.sheetName}": could not find the header row (a column called "Netscribes Seller ID").`); if (!sh.required) found[key] = null; continue; }
+    if (t.headerRow < 0) { (sh.required ? out.errors : out.warnings).push(`Sheet "${t.sheetName}": could not find the header row (a column called "${titleCase(t.idHeader)}").`); if (!sh.required) found[key] = null; continue; }
     const missing = Object.entries(spec).filter(([k, v]) => v.required && !t.cols.has(k)).map(([k]) => k);
     if (missing.length) {
       const msg = `Sheet "${t.sheetName}" is missing column(s): ${missing.map((m) => `"${m}"`).join(", ")}.`;
@@ -77,7 +78,7 @@ export async function checkWorkbook(file: File, currentRows?: number): Promise<C
   const dates = rows.map((r) => toIso(r[dc])).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
   const nCal = found.calendar!.rows.filter((r) => !blank(r[found.calendar!.cols.get(schema.idHeader)!])).length;
   const nMst = found.master ? found.master.rows.filter((r) => !blank(r[found.master!.cols.get(schema.idHeader)!])).length : 0;
-  const nPool = found.pool ? found.pool.rows.filter((r) => !blank(r[found.pool!.cols.get(schema.idHeader)!])).length : 0;
+  const nPool = found.pool ? found.pool.rows.filter((r) => !blank(r[found.pool!.cols.get(found.pool!.idHeader)!])).length : 0;
   out.summary = { rows: rows.length, sellers: sellerRows.size, mergedSellers, uniqueIds: counts.size, sharedIds, callRange: dates.length ? [dates[0], dates[dates.length - 1]] : null, calendarRows: nCal, masterRows: nMst, poolRows: nPool, sheets: Object.values(found).filter(Boolean).map((t) => t!.sheetName) };
   if (!rows.length) out.errors.push("The Seller Pool Tracker has no seller rows.");
   const n = sellerRows.size;
