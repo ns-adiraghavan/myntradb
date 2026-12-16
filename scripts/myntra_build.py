@@ -115,8 +115,14 @@ DISPOSITION = {
     "callpickeddisconnected": "Picked & Disconnected",
     "notreachable*": "Not Reachable / Switched Off",
     "interestedforonboarding": "Interested for Onboarding",
+    "onboardingprocesswip": "Onboarding Process WIP",
+    "sellerregistrationsubmitted": "Seller Registration Submitted",
     "interestedforsamservice": "Interested (SAM service)",
 }
+# Logged dispositions that mean the seller said yes (the later two are further along than plain interest).
+INTERESTED_DISPOSITIONS = {"Interested for Onboarding", "Onboarding Process WIP", "Seller Registration Submitted"}
+INTERESTED_SLUGS = {slug(v) for v in INTERESTED_DISPOSITIONS}
+MODE = {"phone": "Phone", "convox": "Convox", "whatsapp": "WhatsApp", "ubona": "UBONA (dialer)"}
 LEVEL = {"hot": "Hot", "warm": "Warm", "cold": "Cold"}
 EXISTING = {"yes": "Yes", "no": "No", "pending": "Yet to identify"}
 NI_REASON = {
@@ -127,6 +133,12 @@ NI_REASON = {
     "workinothercategory": "Works in other category",
     "marginissue": "Margin issue",
     "inventoryissue": "Inventory issue",
+    "aspisbelow200": "ASP below 200",
+    "abusiveseller": "Abusive seller",
+    "focusesonofflinebusiness": "Focuses on offline business",
+    "languagebarrier*": "Language barrier",
+    "brandnumebrisincorrect": "Incorrect brand number", "brandnumberisincorrect": "Incorrect brand number",
+    "wrongnumber": "Incorrect brand number",
 }
 CATEGORY = {
     "womensethnic": "Women's Ethnic", "womensethnicwear": "Women's Ethnic",
@@ -136,6 +148,11 @@ CATEGORY = {
     "jewellery": "Jewellery", "kidswear": "Kids Wear",
     "womensfootwear": "Women's Footwear", "mensfootwear": "Men's Footwear",
     "luggagetravelaccessories": "Luggage, Travel & Accessories",
+    "homehomefurnishings": "Home & Home Furnishings", "homefurnishings": "Home & Home Furnishings",
+    "womenssportsapparel": "Women's Sports Apparel", "menssportsapparel": "Men's Sports Apparel",
+    "beautypersonalcare": "Beauty & Personal Care",
+    "mensinnerwear": "Men's Innerwear", "womenslingerieinnerwear": "Women's Lingerie & Innerwear",
+    "toys": "Toys", "others": "Others", "other": "Others",
 }
 STAGES = ["Outreach WIP", "Onboarding WIP", "Awaiting Myntra Approval", "Cataloguing", "Inventory Upload", "Catalogue Go-Live"]
 STAGE = {slug(s): s for s in STAGES}
@@ -189,7 +206,7 @@ def _read_table(xl, sheet, spec: dict, id_header: str):
             hdr_idx = i
             break
     if hdr_idx is None:
-        raise WorkbookError(f'Sheet "{sheet}": could not find the header row (a column called "Netscribes Seller ID").')
+        raise WorkbookError(f'Sheet "{sheet}": could not find the header row (a column called "{id_header.title()}").')
     alias = {}
     for k, v in spec.items():
         alias[k] = k
@@ -258,7 +275,7 @@ def _read_workbook(xl: pd.ExcelFile):
             out[key] = []
             continue
         try:
-            rows, _, missing, _cols = _read_table(xl, found[key], SCHEMA[key], SCHEMA["idHeader"])
+            rows, _, missing, _cols = _read_table(xl, found[key], SCHEMA[key], SCHEMA["sheets"][key].get("idHeader", SCHEMA["idHeader"]))
         except WorkbookError:
             if SCHEMA["sheets"][key]["required"]:
                 raise
@@ -365,7 +382,7 @@ def build(path: str | Path) -> dict:
         t["key"] = k  # same key format as before; merged repeats get no '#2' suffix
         t["mergedRows"] = len(grp) if len(grp) > 1 else None
         # interested if ANY of the seller's rows is interested (dated, or logged as Interested for Onboarding)
-        t["anyInterested"] = any(r.get("interestedDate") or slug(r.get("disposition") or "") == "interestedforonboarding" for _, r in grp)
+        t["anyInterested"] = any(r.get("interestedDate") or slug(r.get("disposition") or "") in INTERESTED_SLUGS for _, r in grp)
         tracker.append(t)
         if len(grp) > 1:
             calls = sorted({r.get("callDate") or "no date" for _, r in grp})
@@ -410,7 +427,7 @@ def build(path: str | Path) -> dict:
         o = {"id": t["id"], "key": t["key"], "brand": brand}
         for f in ("sellerName", "agent", "callDate", "attempts", "agentRemark", "leadType", "commission", "attempts"):
             o[f] = t.get(f)
-        o["mode"] = _canon({"phone": "Phone", "convox": "Convox", "whatsapp": "WhatsApp"}, t.get("mode"), unmapped, "Mode of calling")
+        o["mode"] = _canon(MODE, t.get("mode"), unmapped, "Mode of calling")
         o["connectivity"] = _canon(CONNECTIVITY, t.get("connectivity"), unmapped, "Connectivity Status")
         logged = _canon(DISPOSITION, t.get("disposition"), unmapped, "Call Disposition")
         o["dispositionLogged"] = logged
@@ -446,7 +463,7 @@ def build(path: str | Path) -> dict:
                 o[f] = tv or cv or mv
             else:
                 o[f] = merged(f)
-        remarks = [x for x in (t.get("remarks"), mst.get("buComment") if mst else None) if x]
+        remarks = [x for x in (t.get("remarks"), t.get("buComment"), mst.get("buComment") if mst else None) if x]
         o["remarks"] = " | ".join(dict.fromkeys(remarks)) or None
         o["meetingDate"] = cal.get("meetingDate") if cal else None
         o["meetingTime"] = cal.get("meetingTime") if cal else None
@@ -464,7 +481,7 @@ def build(path: str | Path) -> dict:
         o["finalStatus"] = _canon(FINAL, t.get("finalStatus"), unmapped, "Final Phase Status")
 
         # ---- reconciliation: ONE definition of "interested" used by every tab
-        interested = bool(o["interestedDate"]) or logged == "Interested for Onboarding" or t.get("anyInterested", False)
+        interested = bool(o["interestedDate"]) or logged in INTERESTED_DISPOSITIONS or t.get("anyInterested", False)
         o["interested"] = interested
         o["disposition"] = "Interested for Onboarding" if interested else logged
 
@@ -485,7 +502,7 @@ def build(path: str | Path) -> dict:
         flags = []
         if shared:
             flags.append("dupId")
-        if interested and logged != "Interested for Onboarding":
+        if interested and logged not in INTERESTED_DISPOSITIONS:
             flags.append("dispConflict")
         o["flags"] = flags or None
         rows.append({k: o.get(k) for k in ROW_FIELDS})
@@ -569,11 +586,24 @@ def build(path: str | Path) -> dict:
         [{"key": f, "id": f, "brand": None, "detail": f"'{v}' x{n}"} for (f, v), n in sorted(unmapped.items())])
 
     # ---- pool
-    pool_ids = {r["id"] for r in wb["pool"]} | tracker_ids
+    pool_group = {}
+    for r in wb["pool"]:
+        pool_group.setdefault(r["id"], r.get("group") or "No group")
+    pool_ids = set(pool_group) | tracker_ids
     pool_total = len(pool_ids) if wb["pool"] else len(tracker_ids)
-    pool_gap = [i for i in tracker_ids if wb["pool"] and i not in {r["id"] for r in wb["pool"]}]
-    add("not_in_pool", "info", "Tracker sellers not listed on the pool sheet (Sheet7)",
+    pool_gap = [i for i in tracker_ids if wb["pool"] and i not in pool_group]
+    add("not_in_pool", "info", f'Tracker sellers not listed on the pool sheet ({wb["sheets"].get("pool") or "pool"})',
         "Added to the total pool count.", [{"key": i, "id": i, "brand": None, "detail": ""} for i in sorted(pool_gap)])
+    # pool coverage per lead group (unique Seller IDs): how much of each bucket has been dialled at least once
+    pool_groups = []
+    if wb["pool"]:
+        cov = defaultdict(lambda: [0, 0])
+        for i in pool_ids:
+            g = pool_group.get(i, "Not on pool sheet")
+            cov[g][0] += 1
+            cov[g][1] += i in tracker_ids
+        order = lambda g: (g.lower().startswith(("left", "no ", "not ")), [int(x) if x.isdigit() else x for x in re.split(r"(\d+)", g.lower())])
+        pool_groups = [{"group": g, "pool": p, "called": c} for g, (p, c) in sorted(cov.items(), key=lambda x: order(x[0]))]
 
     dates = [d for r in rows for d in (r.get(f) for f in ("callDate", "interestedDate", "regDate", "activationDate", "uploadDate", "goLiveDate")) if d]
     meta = {
@@ -581,6 +611,7 @@ def build(path: str | Path) -> dict:
         "callDateRange": [min(r["callDate"] for r in rows if r.get("callDate")), max(r["callDate"] for r in rows if r.get("callDate"))] if any(r.get("callDate") for r in rows) else None,
         "poolTotal": pool_total,
         "poolSheet": bool(wb["pool"]),
+        "poolGroups": pool_groups,
         "counts": {"sellers": len(rows), "trackerRows": len(wb["tracker"]), "mergedSellers": len(merged_tracker), "uniqueIds": len(tracker_ids), "calendarRows": len(wb["calendar"]), "masterRows": len(wb["master"]),
                    "interested": sum(1 for r in rows if r.get("interested"))},
         "sheets": wb["sheets"],
