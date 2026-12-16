@@ -53,9 +53,8 @@ export default function Upload({ token, meta, who, onDone }: { token: string; me
             <table className="t" style={{ marginTop: 10, maxWidth: 640 }}>
               <thead><tr><th style={{ cursor: "default" }}>Preview</th><th className="r" style={{ cursor: "default" }}>This file</th><th className="r" style={{ cursor: "default" }}>Live now</th></tr></thead>
               <tbody>
-                <tr><td>Sellers (Seller ID + brand)</td><td className="r num">{num(s.sellers)}</td><td className="r num">{num(liveSellers)}</td></tr>
-                <tr><td>Tracker rows</td><td className="r num">{num(s.rows)}</td><td className="r num">{num(meta?.counts.trackerRows)}</td></tr>
-                <tr><td>Unique Seller IDs</td><td className="r num">{num(s.uniqueIds)}</td><td className="r num">{num(meta?.counts.uniqueIds)}</td></tr>
+                <tr><td>Sellers (unique Seller IDs)</td><td className="r num">{num(s.sellers)}</td><td className="r num">{num(liveSellers)}</td></tr>
+                <tr><td>Tracker rows (calls)</td><td className="r num">{num(s.rows)}</td><td className="r num">{num(meta?.counts.trackerRows)}</td></tr>
                 <tr><td>Calling dates</td><td className="r">{s.callRange ? `${fmtDate(s.callRange[0])} – ${fmtDate(s.callRange[1])}` : "–"}</td><td className="r">{meta?.callDateRange ? `${fmtDate(meta.callDateRange[0])} – ${fmtDate(meta.callDateRange[1])}` : "–"}</td></tr>
                 <tr><td>Interested calendar rows</td><td className="r num">{num(s.calendarRows)}</td><td className="r num">{num(meta?.counts.calendarRows)}</td></tr>
                 {(s.masterRows > 0 || (meta?.counts.masterRows ?? 0) > 0) && <tr><td>Sheet8 rows</td><td className="r num">{num(s.masterRows)}</td><td className="r num">{num(meta?.counts.masterRows)}</td></tr>}
