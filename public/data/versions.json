@@ -1,1 +1,1 @@
-{"activeId":null,"retentionDays":90,"versions":[]}
+{"activeId":"v0001","retentionDays":90,"versions":[{"id":"v0001","type":"upload","ts":"2026-12-16T13:02:35Z","uploader":"myntra@netscribes.com","filename":"Myntra x Netscribes_Seller_Pool_Master.xlsx","note":"","file":"data/versions/v0001_20261216-1302.xlsx","sha256":"4a3b1cbdb1f79752984c0cd4d4e7b0ef9f8ae335a19368c014ddf224f3e38bab","size":1020364,"rows":1269,"interested":31,"dateRange":["2026-12-10","2026-12-15"],"diff":{"added":1269,"removed":0,"changed":0,"cells":0}}]}
