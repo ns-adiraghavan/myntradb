@@ -1,7 +1,10 @@
 """
 Myntra dashboard pipeline - run by the GitHub Action (and runnable locally).
 
-    python scripts/pipeline.py ingest    # data/incoming/latest.xlsx  -> new version (+diff), outputs rebuilt
+    python scripts/pipeline.py ingest [tracker] [at]
+                                         # new version from data/incoming/latest.xlsx (Seller Pool Master) and/or
+                                         # data/incoming/at.xlsx (AT status bifurcation); the file not named is carried
+                                         # over from the active version. No argument = tracker.
     python scripts/pipeline.py restore   # data/incoming/restore.json -> make an old version current again
     python scripts/pipeline.py rebuild   # regenerate outputs from the active version
                                          #   (the Action runs this when myntra_build.py / pipeline.py /
@@ -9,8 +12,9 @@ Myntra dashboard pipeline - run by the GitHub Action (and runnable locally).
                                          #   identical workbook changes nothing on GitHub, so it would not)
     python scripts/pipeline.py prune     # apply the retention window
 
-Inputs : data/incoming/latest.xlsx, data/incoming/meta.json, data/incoming/restore.json
-Store  : data/versions/vNNNN_<stamp>.xlsx   (private repo - holds the raw workbooks)
+Inputs : data/incoming/latest.xlsx, data/incoming/at.xlsx, data/incoming/meta.json, data/incoming/restore.json
+Store  : data/versions/vNNNN_<stamp>.xlsx (+ vNNNN_<stamp>_at.xlsx)   (private repo - holds the raw workbooks)
+         A version is a PAIR: the master workbook (`file`) + the AT file (`atFile`, optional). Both are rebuilt together.
 Outputs: public/data/{sellers,pii,dq,meta,versions}.json  and  public/data/diffs/<version>.json
 """
 from __future__ import annotations
@@ -42,16 +46,19 @@ LABELS = {
     "leadType": "Lead type", "agentRemark": "Agent remark", "category": "Category", "competitor": "Competitor platform",
     "compBrand": "Brand on competitor", "compLink": "Competitor link", "compCatalog": "Competitor catalogue size",
     "compInventory": "Competitor inventory", "myntraInventory": "Myntra inventory", "margin": "Margin",
-    "priceBracket": "Listing price bracket", "commission": "Commission %", "stage": "Current stage", "priority": "Priority",
+    "priceBracket": "Listing price bracket", "asp": "ASP (price range)", "atBucket": "AT bucket", "commission": "Commission %", "stage": "Current stage", "priority": "Priority",
     "remarks": "Remarks", "interestedDate": "Interested date", "regDate": "Registration date",
     "activationDate": "Account activation date", "uploadDate": "Catalogue upload date", "goLiveDate": "Catalogue go-live date",
     "liveOptions": "Live options", "meetingDate": "Meeting date", "meetingTime": "Meeting time", "meetLink": "Google Meet",
     "scp": "SCP submission", "calConnectivity": "Calendar connectivity", "calRemark": "Calendar remark", "id": "Seller ID",
     "meetingStatus": "Meeting schedule status", "trackerMeetingDate": "Meeting date (tracker)",
     "phase2": "Seller status after meeting (Phase 2)", "finalStatus": "Final phase status", "calStatus": "Calendar status",
+    "iris": "IRIS Done", "group": "Lead group", "attempted": "Attempted", "atStatus": "AT file status",
+    "clientName": "Seller name in client data", "meeshoWidth": "Meesho catalogue width",
 }
 # derived fields are not diffed; the logged value is
-SKIP_DIFF = {"key", "flags", "stageSource", "id", "disposition", "interested", "calRows", "mergedRows"}
+SKIP_DIFF = {"key", "flags", "stageSource", "id", "disposition", "interested", "calRows", "mergedRows",
+             "dispositionSource", "niReasonSource", "ats"}
 
 
 def now_iso() -> str:
@@ -136,14 +143,21 @@ def make_diff(prev: dict | None, new: dict, vid: str, vs: str | None) -> dict:
 
 # --------------------------------------------------------------------------- outputs
 
-def write_outputs(res: dict, version_id: str, filename: str, uploader: str | None) -> None:
+def write_outputs(res: dict, v: dict) -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     write_json(OUT / "sellers.json", {"rows": res["rows"]})
     write_json(OUT / "pii.json", res["pii"])
-    write_json(OUT / "dq.json", {"versionId": version_id, "issues": res["dq"]})
+    write_json(OUT / "dq.json", {"versionId": v["id"], "issues": res["dq"]})
     meta = dict(res["meta"])
-    meta.update({"versionId": version_id, "generatedAt": now_iso(), "sourceFile": filename, "uploadedBy": uploader, "schema": 1})
+    meta.update({"versionId": v["id"], "generatedAt": now_iso(), "sourceFile": v["filename"], "atSourceFile": v.get("atFilename"),
+                 "uploadedBy": v.get("uploader"), "schema": 1})
     write_json(OUT / "meta.json", meta)
+
+
+def build_version(v: dict) -> dict:
+    """Build the dataset of a version entry: its master workbook + its AT file (when it has one)."""
+    at = v.get("atFile")
+    return build(ROOT / v["file"], ROOT / at if at and (ROOT / at).exists() else None)
 
 
 def prune(m: dict) -> list[str]:
@@ -152,11 +166,12 @@ def prune(m: dict) -> list[str]:
     drop = [v for v in m["versions"] if v["ts"] < cutoff and v["id"] not in (m["activeId"], newest)]
     keep = [v for v in m["versions"] if v not in drop]
     m["versions"] = keep
-    live_files = {v["file"] for v in keep}
+    live_files = {f for v in keep for f in (v["file"], v.get("atFile")) if f}  # a file may be shared by several versions
     for v in drop:
         (DIFFS / f'{v["id"]}.json').unlink(missing_ok=True)
-        if v["file"] not in live_files:
-            (ROOT / v["file"]).unlink(missing_ok=True)
+        for f in (v["file"], v.get("atFile")):
+            if f and f not in live_files:
+                (ROOT / f).unlink(missing_ok=True)
     return [v["id"] for v in drop]
 
 
@@ -171,40 +186,63 @@ def summarise(res: dict) -> dict:
 
 # --------------------------------------------------------------------------- commands
 
-def cmd_ingest() -> int:
-    xlsx = INCOMING / "latest.xlsx"
-    if not xlsx.exists():
-        print("No data/incoming/latest.xlsx - nothing to ingest.")
+AT_KEYS = ("atFile", "atSha256", "atFilename", "atSize")
+
+
+def cmd_ingest(parts: list[str] | None = None) -> int:
+    parts = set(parts or ["tracker"])
+    xlsx, at_xlsx = INCOMING / "latest.xlsx", INCOMING / "at.xlsx"
+    new_tracker = "tracker" in parts and xlsx.exists()
+    new_at = "at" in parts and at_xlsx.exists()
+    if not (new_tracker or new_at):
+        print("No new workbook in data/incoming - nothing to ingest.")
         return 0
     meta_in = read_json(INCOMING / "meta.json", {})
     m = load_manifest()
-    digest = sha256(xlsx)
     active = next((v for v in m["versions"] if v["id"] == m["activeId"]), None)
-    if active and active["sha256"] == digest:
-        print("Uploaded workbook is identical to the active version - no new version created.")
+    if not new_tracker and not active:
+        print("::error::Upload the Seller Pool Master workbook first: the AT file is added to an existing version.")
+        return 1
+    t_digest = sha256(xlsx) if new_tracker else active["sha256"]
+    a_digest = sha256(at_xlsx) if new_at else (active or {}).get("atSha256")
+    if active and active["sha256"] == t_digest and active.get("atSha256") == a_digest:
+        print("Uploaded file(s) identical to the active version - no new version created.")
         return 0
     try:
-        new = build(xlsx)
+        new = build(xlsx if new_tracker else ROOT / active["file"],
+                    at_xlsx if new_at else (ROOT / active["atFile"] if active and active.get("atFile") else None))
     except WorkbookError as e:
         print(f"::error::{e}")
         return 1
-    prev = build(ROOT / active["file"]) if active and (ROOT / active["file"]).exists() else None
+    prev = build_version(active) if active and (ROOT / active["file"]).exists() else None
     vid = next_id(m)
     ts = now_iso()
+    stamp = f"{vid}_{ts[:10].replace('-', '')}-{ts[11:16].replace(':', '')}"
     VERSIONS.mkdir(parents=True, exist_ok=True)
-    rel = f"data/versions/{vid}_{ts[:10].replace('-', '')}-{ts[11:16].replace(':', '')}.xlsx"
-    shutil.copyfile(xlsx, ROOT / rel)
+    if new_tracker:
+        rel = f"data/versions/{stamp}.xlsx"
+        shutil.copyfile(xlsx, ROOT / rel)
+        tracker_part = {"filename": meta_in.get("filename") or "upload.xlsx", "file": rel, "sha256": t_digest, "size": xlsx.stat().st_size}
+    else:
+        tracker_part = {k: active[k] for k in ("filename", "file", "sha256", "size")}
+    if new_at:
+        arel = f"data/versions/{stamp}_at.xlsx"
+        shutil.copyfile(at_xlsx, ROOT / arel)
+        at_part = {"atFile": arel, "atSha256": a_digest, "atFilename": meta_in.get("atFilename") or "at.xlsx", "atSize": at_xlsx.stat().st_size}
+    else:
+        at_part = {k: active[k] for k in AT_KEYS if active and active.get(k)}
     diff = make_diff(prev, new, vid, active["id"] if active else None)
     write_json(DIFFS / f"{vid}.json", diff)
-    entry = {"id": vid, "type": "upload", "ts": ts, "uploader": meta_in.get("uploader"), "filename": meta_in.get("filename") or "upload.xlsx",
-             "note": meta_in.get("note") or "", "file": rel, "sha256": digest, "size": xlsx.stat().st_size,
+    entry = {"id": vid, "type": "upload", "ts": ts, "uploader": meta_in.get("uploader"), "note": meta_in.get("note") or "",
+             "uploaded": sorted(p for p, ok in (("tracker", new_tracker), ("at", new_at)) if ok),
+             **tracker_part, **at_part,
              **summarise(new), "diff": {k: diff["summary"][k] for k in ("added", "removed", "changed", "cells")}}
     m["versions"].insert(0, entry)
     m["activeId"] = vid
     dropped = prune(m)
     write_json(OUT / "versions.json", m)
-    write_outputs(new, vid, entry["filename"], entry["uploader"])
-    print(f"Ingested {vid}: {entry['rows']} rows | +{diff['summary']['added']} ~{diff['summary']['changed']} -{diff['summary']['removed']} | pruned {dropped}")
+    write_outputs(new, entry)
+    print(f"Ingested {vid} ({'+'.join(entry['uploaded'])}): {entry['rows']} rows | +{diff['summary']['added']} ~{diff['summary']['changed']} -{diff['summary']['removed']} | pruned {dropped}")
     return 0
 
 
@@ -220,23 +258,24 @@ def cmd_restore() -> int:
         print(f"::error::Version {req.get('version')} not found (it may be older than the {RETENTION_DAYS}-day retention window).")
         return 1
     active = next((v for v in m["versions"] if v["id"] == m["activeId"]), None)
-    if active and active["sha256"] == target["sha256"]:
+    if active and active["sha256"] == target["sha256"] and active.get("atSha256") == target.get("atSha256"):
         print("That version is already current.")
         rp.unlink(missing_ok=True)
         return 0
-    new = build(ROOT / target["file"])
-    prev = build(ROOT / active["file"]) if active else None
+    new = build_version(target)
+    prev = build_version(active) if active else None
     vid = next_id(m)
     diff = make_diff(prev, new, vid, active["id"] if active else None)
     write_json(DIFFS / f"{vid}.json", diff)
     entry = {"id": vid, "type": "restore", "restoredFrom": target["id"], "ts": now_iso(), "uploader": req.get("requestedBy"),
              "filename": target["filename"], "note": f'Restored {target["id"]}', "file": target["file"], "sha256": target["sha256"],
-             "size": target["size"], **summarise(new), "diff": {k: diff["summary"][k] for k in ("added", "removed", "changed", "cells")}}
+             "size": target["size"], **{k: target[k] for k in AT_KEYS if target.get(k)},
+             **summarise(new), "diff": {k: diff["summary"][k] for k in ("added", "removed", "changed", "cells")}}
     m["versions"].insert(0, entry)
     m["activeId"] = vid
     prune(m)
     write_json(OUT / "versions.json", m)
-    write_outputs(new, vid, entry["filename"], entry["uploader"])
+    write_outputs(new, entry)
     rp.unlink(missing_ok=True)
     print(f"Restored {target['id']} as {vid}")
     return 0
@@ -248,7 +287,7 @@ def cmd_rebuild() -> int:
     if not active:
         print("No active version.")
         return 0
-    write_outputs(build(ROOT / active["file"]), active["id"], active["filename"], active["uploader"])
+    write_outputs(build_version(active), active)
     print(f"Rebuilt outputs from {active['id']}")
     return 0
 
@@ -267,4 +306,4 @@ if __name__ == "__main__":
     if not fn:
         print(__doc__)
         sys.exit(2)
-    sys.exit(fn())
+    sys.exit(fn(sys.argv[2:]) if cmd == "ingest" else fn())

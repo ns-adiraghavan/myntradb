@@ -39,6 +39,37 @@ export async function putFile(path: string, contentB64: string, message: string,
   if (!res.ok) await fail(res, `Committing ${path}`);
 }
 
+/** Commit several files in ONE commit (Git Data API), so the refresh workflow runs once for all of them.
+ *  Needs the same token permission as putFile (Contents: Read and write). */
+export async function putFiles(files: { path: string; contentB64: string }[], message: string, token: string): Promise<void> {
+  const json = { ...hdr(token), "Content-Type": "application/json" };
+  const call = async (what: string, url: string, init?: RequestInit) => {
+    const res = await fetch(url, { cache: "no-store", ...init, headers: init?.body ? json : hdr(token) });
+    if (!res.ok) await fail(res, what);
+    return res.json();
+  };
+  for (let attempt = 0; ; attempt++) {
+    const ref = await call("Reading branch", `${repo()}/git/ref/heads/${GITHUB.branch}`);
+    const parent = ref.object.sha as string;
+    const base = (await call("Reading commit", `${repo()}/git/commits/${parent}`)).tree.sha as string;
+    const tree = [];
+    for (const f of files) {
+      const blob = await call(`Uploading ${f.path}`, `${repo()}/git/blobs`, { method: "POST", body: JSON.stringify({ content: f.contentB64, encoding: "base64" }) });
+      tree.push({ path: f.path, mode: "100644", type: "blob", sha: blob.sha });
+    }
+    const t = await call("Creating tree", `${repo()}/git/trees`, { method: "POST", body: JSON.stringify({ base_tree: base, tree }) });
+    const c = await call("Creating commit", `${repo()}/git/commits`, { method: "POST", body: JSON.stringify({ message, tree: t.sha, parents: [parent] }) });
+    try {
+      await call("Updating branch", `${repo()}/git/refs/heads/${GITHUB.branch}`, { method: "PATCH", body: JSON.stringify({ sha: c.sha, force: false }) });
+      return;
+    } catch (e) {
+      // someone pushed in between (not a fast-forward): rebuild on the new head once
+      if (attempt === 0 && e instanceof GhError && e.status === 422) continue;
+      throw e;
+    }
+  }
+}
+
 /** Read-modify-write a JSON file; retries once if someone else changed it in between. */
 export async function updateJson<T>(path: string, token: string, mutate: (cur: T | null) => T, message: string): Promise<T> {
   for (let attempt = 0; ; attempt++) {

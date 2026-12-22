@@ -1,13 +1,43 @@
 {
-  "_comment": "Shared by scripts/myntra_build.py (pipeline) and src/lib/excel.ts (browser upload validation). Headers are matched after normalisation: first line only, lower-cased, whitespace collapsed. A repeated header gets a '#2' suffix (Tracker has two 'Brand Name' columns: the first is the seller's store handle, the second is the brand name on the competitor platform). 'aliases' lists other spellings of the same column (newer workbook headers); the key is the original header so older versions still restore. Sheet8 and the pool sheet are optional. The pool sheet (Lead Group Info: Internal Seller ID + Group) has its own idHeader; without it the pool total is the number of unique Seller IDs. A sheet-level idHeader overrides the top-level one.",
+  "_comment": "Shared by scripts/myntra_build.py (pipeline) and src/lib/excel.ts (browser upload validation). Headers are matched after normalisation: first line only, lower-cased, whitespace collapsed. A repeated header gets a '#2' suffix (Tracker has two 'Brand Name' columns: the first is the seller's store handle, the second is the brand name on the competitor platform). 'aliases' lists other spellings of the same column (newer workbook headers); the key is the original header so older versions still restore. When two spec keys feed the same field, the one listed FIRST wins if both columns exist (the tracker's 'Myntra-Netscribes Seller ID' is complete; the older 'Netscribes Seller ID' is blank on newer rows). Sheet8 and the pool sheet are optional. The pool sheet (Lead Group Info: Internal Seller ID + Group) has its own idHeader; without it the pool total is the number of unique Seller IDs. A sheet-level idHeader (string or list: any of them marks the header row) overrides the top-level one. 'sort' (optional) is the master's Sort tab, read by its own reader (several side-by-side blocks): it supplies the team's latest-disposition classification and Not Interested reasons. 'catalogue' (optional) is the master's hand-kept price range / AT bucket list for onboarded sellers, matched by Seller ID when it has one, else by name; it feeds the client deck. 'atFile' is the separate AT status bifurcation workbook (optional second upload).",
   "sheets": {
-    "tracker":  { "names": ["Seller Pool Tracker"], "required": true,  "label": "Seller Pool Tracker" },
+    "tracker":  { "names": ["Seller Pool Tracker", "RAW - Seller Pool Tracker"], "required": true,  "label": "Seller Pool Tracker", "idHeader": ["myntra-netscribes seller id", "netscribes seller id"] },
     "calendar": { "names": ["Interested Calendar Sheet"], "required": true,  "label": "Interested Calendar Sheet" },
     "master":   { "names": ["Sheet8", "Seller Master", "Onboarding Tracker"], "required": false, "label": "Seller Master / Onboarding Tracker (Sheet8)" },
     "pool":     { "names": ["Lead Group Info", "Seller Pool"], "required": false, "label": "Seller pool + lead group (Lead Group Info)", "idHeader": "internal seller id" }
   },
   "idHeader": "netscribes seller id",
+  "sort": {
+    "names": ["Sort"],
+    "idHeader": "myntra-netscribes seller id",
+    "latestHeader": "latest call disposition",
+    "reasonHeader": "not interested reasons",
+    "sourceDispositionHeaders": ["call disposition (phase 1)", "call disposition"],
+    "sourceDateHeader": "date of calling",
+    "clientNameHeader": "seller name in client data",
+    "clientIdHeader": "internal seller id"
+  },
+  "catalogue": {
+    "names": ["Daywise Registration Done"],
+    "nameHeader": "seller name",
+    "idHeaders": ["myntra-netscribes seller id", "netscribes seller id", "seller id"],
+    "aspHeader": "asp",
+    "bucketHeader": "at bucket"
+  },
+  "atFile": {
+    "names": ["Sheet1", "Seller AT Status", "AT Status"],
+    "idHeader": "internal seller id",
+    "columns": {
+      "internal seller id": { "field": "id", "required": true },
+      "group": { "field": "group" },
+      "status": { "field": "status", "required": true },
+      "seller name in client data": { "field": "clientName" },
+      "meesho catalog width": { "field": "meeshoWidth", "type": "num" },
+      "targeted at details": { "field": "targetAts" }
+    }
+  },
   "tracker": {
+    "myntra-netscribes seller id": { "field": "id" },
     "netscribes seller id": { "field": "id", "required": true },
     "brand name": { "field": "brand", "required": true },
     "seller name": { "field": "sellerName" },
@@ -37,6 +67,7 @@
     "current stage": { "field": "stage", "required": true },
     "priority": { "field": "priority" },
     "remarks": { "field": "remarks" },
+    "asp": { "field": "asp" },
     "bu lead comment": { "field": "buComment" },
     "interested date": { "field": "interestedDate", "required": true, "type": "date" },
     "registration date": { "field": "regDate", "required": true, "type": "date" },

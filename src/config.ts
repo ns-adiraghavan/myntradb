@@ -8,6 +8,7 @@ export const GITHUB = {
   repo: "myntradb",
   branch: "main",
   excelPath: "data/incoming/latest.xlsx",
+  atPath: "data/incoming/at.xlsx",
   metaPath: "data/incoming/meta.json",
   restorePath: "data/incoming/restore.json",
   usersPath: "public/data/users.json",

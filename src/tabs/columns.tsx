@@ -3,7 +3,7 @@ import type { Ui } from "../components/UiContext";
 import { Tag } from "../components/ui";
 import { fmtDate } from "../lib/format";
 import type { Seller } from "../data/types";
-import { interestedOn, meetingOn, type Win, type Grain, type Filters } from "../data/metrics";
+import { interestedOn, isAttempted, meetingOn, poolStatus, type Win, type Grain, type Filters } from "../data/metrics";
 import type { Meta } from "../data/types";
 
 export interface TabProps { rows: Seller[]; allRows: Seller[]; win: Win; grain: Grain; meta: Meta; filters: Filters }
@@ -17,6 +17,9 @@ export function sellerColumns(ui: Ui) {
     id: t("id", "Seller ID", (s) => s.id, { render: (s) => <span className="mono" style={{ fontSize: 11.5 }}>{s.id}</span> }),
     brand: t("brand", "Brand name", (s) => s.brand, { render: (s) => <button className="link" onClick={(e) => { e.stopPropagation(); ui.openSeller(s); }}>{s.brand ?? s.id}</button> }),
     sellerName: t("sellerName", "Seller name", (s) => s.sellerName),
+    pool: t("pool", "Attempted status", poolStatus, { render: (s) => <Tag tone={isAttempted(s) ? "blue" : "warn"}>{poolStatus(s)}</Tag> }),
+    group: t("group", "Lead group", (s) => s.group),
+    clientName: t("clientName", "Seller name in client data", (s) => s.clientName),
     email: t("email", "Seller email", contact("email")),
     phone: t("phone", "Contact number", contact("phone")),
     category: t("category", "Category", (s) => s.category),

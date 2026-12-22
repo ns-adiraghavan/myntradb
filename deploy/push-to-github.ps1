@@ -15,13 +15,15 @@ if (-not (Test-Path (Join-Path $ROOT 'package.json'))) {
     else { Write-Host "ERROR: package.json not found. cd into the myntradb folder first." -ForegroundColor Red; return }
 }
 
-$sec = Read-Host "GitHub PAT for $REPO (Contents + Workflows: read & write)" -AsSecureString
-$TOKEN = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec))
-if ([string]::IsNullOrWhiteSpace($TOKEN)) { Write-Host "ERROR: no token entered." -ForegroundColor Red; return }
-
+$DRY = [bool]$env:DRY_RUN   # $env:DRY_RUN=1 lists what would be pushed, without a token (public repo only)
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-$HEADERS = @{ Authorization = "token $TOKEN"; Accept = "application/vnd.github.v3+json"; "User-Agent" = "ns-uploader" }
-
+$HEADERS = @{ Accept = "application/vnd.github.v3+json"; "User-Agent" = "ns-uploader" }
+if (-not $DRY) {
+    $sec = Read-Host "GitHub PAT for $REPO (Contents + Workflows: read & write)" -AsSecureString
+    $TOKEN = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec))
+    if ([string]::IsNullOrWhiteSpace($TOKEN)) { Write-Host "ERROR: no token entered." -ForegroundColor Red; return }
+    $HEADERS.Authorization = "token $TOKEN"
+}
 # Git blob SHA of a local file = sha1("blob <len>\0" + bytes), same as GitHub stores.
 function Get-GitBlobSha([string]$path) {
     $bytes  = [System.IO.File]::ReadAllBytes($path)
@@ -39,32 +41,43 @@ $files = Get-ChildItem -Path $ROOT -Recurse -File -Force | Where-Object {
     ($p -notlike '*\__pycache__\*') -and ($_.Extension -ne '.zip') -and ($_.Extension -ne '.tsbuildinfo') -and ($_.Name -ne '.env')
 }
 
-$created = 0; $updated = 0; $skipped = 0; $failed = 0
-foreach ($f in $files) {
-    $apiPath = $f.FullName.Substring($ROOT.Length).TrimStart('\') -replace '\\','/'
-    $url     = "https://api.github.com/repos/$REPO/contents/$apiPath"
-    try   { $remote = Invoke-RestMethod -Uri "$url`?ref=$BRANCH" -Headers $HEADERS -Method Get -ErrorAction Stop; $sha = $remote.sha }
-    catch { $sha = $null }
-
-    if ($sha -and ($sha -eq (Get-GitBlobSha $f.FullName))) {
-        $skipped++; Write-Host ("{0,-8} {1}" -f "SKIP", $apiPath) -ForegroundColor DarkGray; continue
-    }
-    # Live data (published versions, logins, tab visibility) is owned by the Admin panel and the Action once it exists
-    # on GitHub: only seed it, never overwrite it with this folder's starter copies.
-    if ($sha -and ($apiPath -like 'public/data/*' -or $apiPath -like 'data/*')) {
-        $skipped++; Write-Host ("{0,-8} {1}" -f "KEEP", "$apiPath (live data on GitHub left as is)") -ForegroundColor DarkYellow; continue
-    }
-    $b64  = [Convert]::ToBase64String([System.IO.File]::ReadAllBytes($f.FullName))
-    $body = @{ message = "sync: $apiPath"; content = $b64; branch = $BRANCH }
-    if ($sha) { $body.sha = $sha }
-    try {
-        Invoke-RestMethod -Uri $url -Headers $HEADERS -Method Put -Body (ConvertTo-Json $body -Depth 5) -ContentType "application/json" | Out-Null
-        if ($sha) { $updated++; Write-Host ("{0,-8} {1}" -f "UPDATED", $apiPath) -ForegroundColor Cyan }
-        else      { $created++; Write-Host ("{0,-8} {1}" -f "CREATED", $apiPath) -ForegroundColor Green }
-    } catch {
-        $failed++; Write-Host ("FAIL     {0} - {1}" -f $apiPath, $_.Exception.Message) -ForegroundColor Red
-    }
+# All changes go up as ONE commit: the branch moves only when everything is uploaded, so the site and the data
+# refresh never run on half-updated code. If anything fails, GitHub is left exactly as it was.
+$API = "https://api.github.com/repos/$REPO"
+function Send-Api([string]$method, [string]$path, $body) {
+    Invoke-RestMethod -Uri "$API/$path" -Headers $HEADERS -Method $method -Body (ConvertTo-Json $body -Depth 6) -ContentType "application/json" -ErrorAction Stop
 }
-$TOKEN = $null
-Write-Host ("`nDone.  created={0}  updated={1}  skipped={2}  failed={3}" -f $created,$updated,$skipped,$failed) -ForegroundColor Green
-Write-Host "Vercel redeploys on push to $BRANCH. Revoke the token now." -ForegroundColor Green
+try {
+    $head = (Invoke-RestMethod -Uri "$API/git/ref/heads/$BRANCH" -Headers $HEADERS -ErrorAction Stop).object.sha
+    $baseTree = (Invoke-RestMethod -Uri "$API/git/commits/$head" -Headers $HEADERS -ErrorAction Stop).tree.sha
+    $list = Invoke-RestMethod -Uri "$API/git/trees/$baseTree`?recursive=1" -Headers $HEADERS -ErrorAction Stop
+    if ($list.truncated) { throw "The repository listing is incomplete." }
+    $remote = @{}; foreach ($e in $list.tree) { $remote[$e.path] = $e.sha }
+
+    $entries = @(); $skipped = 0
+    foreach ($f in $files) {
+        $apiPath = $f.FullName.Substring($ROOT.Length).TrimStart('\') -replace '\\','/'
+        $sha = $remote[$apiPath]
+        if ($sha -and ($sha -eq (Get-GitBlobSha $f.FullName))) { $skipped++; continue }
+        # Live data (published versions, logins, tab visibility) is owned by the Admin panel and the Action once it exists
+        # on GitHub: only seed it, never overwrite it with this folder's starter copies.
+        if ($sha -and ($apiPath -like 'public/data/*' -or $apiPath -like 'data/*')) {
+            Write-Host ("{0,-8} {1}" -f "KEEP", "$apiPath (live data on GitHub left as is)") -ForegroundColor DarkYellow; continue
+        }
+        if ($sha) { $what = "UPDATE" } else { $what = "CREATE" }
+        Write-Host ("{0,-8} {1}" -f $what, $apiPath) -ForegroundColor Cyan
+        $blob = $null
+        if (-not $DRY) { $blob = (Send-Api "Post" "git/blobs" @{ content = [Convert]::ToBase64String([System.IO.File]::ReadAllBytes($f.FullName)); encoding = "base64" }).sha }
+        $entries += @{ path = $apiPath; mode = "100644"; type = "blob"; sha = $blob }
+    }
+    if (-not $entries.Count) { Write-Host "Nothing to push: GitHub is up to date." -ForegroundColor Green; return }
+    if ($DRY) { Write-Host "`nDry run: $($entries.Count) file(s) would be pushed, $skipped unchanged. Nothing was sent." -ForegroundColor Green; return }
+
+    $tree = (Send-Api "Post" "git/trees" @{ base_tree = $baseTree; tree = @($entries) }).sha
+    $commit = (Send-Api "Post" "git/commits" @{ message = "sync: $($entries.Count) files"; tree = $tree; parents = @($head) }).sha
+    Send-Api "Patch" "git/refs/heads/$BRANCH" @{ sha = $commit; force = $false } | Out-Null
+    Write-Host "`nDone. Pushed $($entries.Count) file(s) as commit $($commit.Substring(0,7)); $skipped unchanged." -ForegroundColor Green
+    Write-Host "Vercel redeploys on push to $BRANCH. Revoke the token now." -ForegroundColor Green
+} catch {
+    Write-Host "`nFAILED, nothing was changed on ${BRANCH}: $($_.Exception.Message)" -ForegroundColor Red
+} finally { $TOKEN = $null; $HEADERS.Remove("Authorization") }

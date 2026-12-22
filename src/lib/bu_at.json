@@ -1,0 +1,32 @@
+{
+  "_comment": "BU-AT category -> targeted AT names in the AT status file. Recovered from the 16 Dec client deck (slides 3-4): each category's seller and AT totals are reproduced by exactly these ATs. Each AT belongs to one category; an AT not listed here shows as 'Not mapped'. Edit this file to move or add an AT.",
+  "categories": [
+    { "bu": "Women's Western Wear", "name": "Dresses", "ats": ["Dresses", "Women Dresses", "Gowns", "Women Gowns"] },
+    { "bu": "Women's Western Wear", "name": "Tops", "ats": ["Tops And Tunics", "Women Tops And Tunics", "Maternity Topwear", "Feeding Topwear"] },
+    { "bu": "Women's Western Wear", "name": "Trousers", "ats": ["Trousers & Pants", "Women Trousers & Pants"] },
+    { "bu": "Women's Western Wear", "name": "Tshirts", "ats": ["Women T-shirts"] },
+    { "bu": "Women's Western Wear", "name": "Jeans", "ats": ["Jeans", "Women Jeans"] },
+    { "bu": "Women's Western Wear", "name": "Co-Ords", "ats": ["Jumpsuits & Dungarees"] },
+    { "bu": "Women's Western Wear", "name": "Others", "ats": ["Track Pants and Tights"] },
+    { "bu": "Women's Ethnic", "name": "Kurti", "ats": ["Kurtis", "Women Kurtis", "Kurti Fabric"] },
+    { "bu": "Women's Ethnic", "name": "Kurta Sets", "ats": ["Kurta Sets", "Women Kurta Sets", "Maternity Kurtis And Kurta Sets", "Feeding Kurtis And Kurta Sets"] },
+    { "bu": "Women's Ethnic", "name": "Kurta", "ats": ["Kurtas"] },
+    { "bu": "Women's Ethnic", "name": "Others", "ats": ["Lehengas"] },
+    { "bu": "Men's Casual Wear", "name": "Tshirts", "ats": ["T-shirts", "Men T-shirts"] },
+    { "bu": "Men's Casual Wear", "name": "Track Pants", "ats": ["Track Suit And Pants", "Men Track Suit And Pants"] },
+    { "bu": "Men's Casual Wear", "name": "Trousers", "ats": ["Men Trousers & Pants"] },
+    { "bu": "Men's Casual Wear", "name": "Jeans", "ats": ["Men Jeans"] },
+    { "bu": "Men's Ethnic", "name": "Kurta Sets", "ats": ["Men Kurta Sets"] },
+    { "bu": "Kids", "name": "Dresses", "ats": ["Kids - Frocks & Dresses", "Kids - Girls Frocks & Dresses", "Kids - Boys Dungarees", "Kids - Girls Dungarees & Jumpsuits", "Frocks", "Kids - Boys Shirts"] },
+    { "bu": "Kids", "name": "Tshirts", "ats": ["Kids - Boys Tshirts & Polos", "Kids - Girls Tshirts", "Kids - Girls Tops & Tunics"] },
+    { "bu": "Kids", "name": "Kurta Sets", "ats": ["Kids - Boys Kurta Sets", "Kids - Girls Kurta Sets"] },
+    { "bu": "Kids", "name": "Clothing Set", "ats": ["Kids - Girls Sweatshirts & Hoodies", "Kids - Jackets & Coats"] },
+    { "bu": "Kids", "name": "Lehenga Choli", "ats": ["Kids - Girls Lehanga Cholis", "Kids Lehengas", "Kids - Girls Ethnic Gowns"] },
+    { "bu": "Kids", "name": "Track Pants", "ats": ["Kids - Boys Trackpants & Joggers", "Kids - Girls Trackpants & Joggers"] },
+    { "bu": "Kids", "name": "Shorts", "ats": ["Kids - Boys Shorts & Capris", "Kids - Girls Shorts & Capris"] },
+    { "bu": "Kids", "name": "Jeans", "ats": ["Kids - Boys Jeans", "Kids - Girls Jeans & Jeggings"] },
+    { "bu": "Kids", "name": "Others", "ats": ["Kids - Boys Sweatshirts & Hoodies", "Kids - Boys Sweaters", "Kids - Girls Sweaters", "Kids - Girls Shirts", "Kids - Girls Skirts", "Kids - Girls Leggings & Tights"] },
+    { "bu": "Jewellery", "name": "Jewellery", "ats": ["Earrings & Studs", "Jewellery Set", "Bangles & Bracelets", "Women Bangles & Bracelets", "Pendants & Lockets", "Rings", "Mangalsutras", "Men Jewellery", "Anklets & Toe Rings", "Maangtika", "Men Chains", "Bangles & Bracelets-men", "Nosepins", "Rings-men", "Kids Jewellery"] },
+    { "bu": "Footwear", "name": "Footwear", "ats": ["Heels & Sandals", "Flipflops & Slippers", "Shoes", "Flats", "Sandals", "Bellies And Ballerinas", "Casual Shoes", "Jutis & Mojaris", "Juttis And Mojaris", "Loafers", "Mojaris And Juttis"] }
+  ]
+}

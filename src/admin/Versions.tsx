@@ -33,13 +33,19 @@ export default function Versions({ token, manifest, meta, who, onDone }: { token
       setJob({ since, prevVersion: meta?.versionId ?? null, label: `Restoring ${v.id}` });
     } catch (e) { setErr((e as Error).message); }
   }
-  async function download(v: VersionEntry) {
+  async function download(v: VersionEntry, which: "tracker" | "at" = "tracker") {
     setErr("");
     try {
-      const blob = await getRaw(v.file, token);
-      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `${v.id}_${v.filename}`; a.click(); URL.revokeObjectURL(a.href);
+      const path = which === "at" ? v.atFile! : v.file;
+      const blob = await getRaw(path, token);
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `${v.id}_${which === "at" ? v.atFilename ?? "at.xlsx" : v.filename}`; a.click(); URL.revokeObjectURL(a.href);
     } catch (e) { setErr((e as Error).message); }
   }
+  const files = (v: VersionEntry) => {
+    const changed = new Set(v.uploaded ?? ["tracker"]);
+    const mark = (k: "tracker" | "at") => (v.type === "upload" && changed.has(k) ? " (new)" : "");
+    return `${v.filename}${mark("tracker")}${v.atFilename ? ` + ${v.atFilename}${mark("at")}` : ""}`;
+  };
   if (!versions.length) return <Card title="Version history"><div className="muted">No versions yet. Publish a refresh to create the first one.</div></Card>;
   const active = manifest?.activeId;
   return (
@@ -50,7 +56,7 @@ export default function Versions({ token, manifest, meta, who, onDone }: { token
           <button key={v.id} className={`vitem ${cur?.id === v.id ? "on" : ""}`} onClick={() => setSel(v.id)}>
             <div className="top"><span>{v.type === "restore" ? `↺ ${v.note}` : v.id}</span>{v.id === active && <Tag tone="good">Current</Tag>}</div>
             <div className="muted" style={{ fontSize: 12 }}>{fmtDateTime(v.ts)} · {ago(v.ts)}</div>
-            <div style={{ fontSize: 12.5, marginTop: 2 }}>{v.uploader ?? "unknown"} · {v.filename}</div>
+            <div style={{ fontSize: 12.5, marginTop: 2 }}>{v.uploader ?? "unknown"} · {files(v)}</div>
             {v.note && v.type === "upload" && <div style={{ fontSize: 12.5, fontStyle: "italic" }}>“{v.note}”</div>}
             <div style={{ display: "flex", gap: 6, marginTop: 6, flexWrap: "wrap" }}>
               {v.diff.added > 0 && <Tag tone="good">+{v.diff.added} added</Tag>}{v.diff.changed > 0 && <Tag tone="warn">~{v.diff.changed} changed</Tag>}{v.diff.removed > 0 && <Tag tone="crit">−{v.diff.removed} removed</Tag>}
@@ -66,7 +72,8 @@ export default function Versions({ token, manifest, meta, who, onDone }: { token
               <div><h3 style={{ margin: 0, fontSize: 16 }}>{cur.id}{cur.type === "restore" ? ` · restored from ${cur.restoredFrom}` : ""}</h3>
                 <div className="muted" style={{ fontSize: 12 }}>{fmtDateTime(cur.ts)} by {cur.uploader ?? "unknown"} · {cur.rows.toLocaleString("en-IN")} sellers · {bytes(cur.size)}{cur.dateRange ? ` · calls ${fmtDate(cur.dateRange[0])} – ${fmtDate(cur.dateRange[1])}` : ""}</div></div>
               <div style={{ display: "flex", gap: 8 }}>
-                <button className="btn sm" onClick={() => download(cur)} disabled={!token}>⬇ Download workbook</button>
+                <button className="btn sm" onClick={() => download(cur)} disabled={!token}>⬇ Master workbook</button>
+                {cur.atFile && <button className="btn sm" onClick={() => download(cur, "at")} disabled={!token}>⬇ AT file</button>}
                 {cur.id !== active && !confirm && <button className="btn sm primary" onClick={() => setConfirm(true)} disabled={!token || !!job}>Restore this version</button>}
               </div>
             </div>

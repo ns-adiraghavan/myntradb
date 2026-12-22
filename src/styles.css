@@ -175,6 +175,22 @@ table.t tr.red td:first-child { box-shadow: inset 3px 0 0 var(--s-crit); }
 @media (forced-colors: active), print { .hb .fill { background: CanvasText !important; } }
 
 /* ---------- overview mosaic: varied sizes and colours, important numbers larger */
+/* Key focus areas: Interested for Onboarding + IRIS Done, then the seller pool split */
+.focus-strip { display: grid; grid-template-columns: 1fr 1fr 1.15fr; gap: 12px; margin-bottom: 12px; }
+.focus-card { text-align: left; border-radius: var(--radius); padding: 16px 20px; border: 1px solid var(--line); background: #fff; box-shadow: var(--shadow); display: flex; flex-direction: column; justify-content: space-between; min-height: 132px; width: 100%; font: inherit; color: var(--ink); }
+button.focus-card { cursor: pointer; transition: transform .12s, filter .12s; }
+button.focus-card:hover { transform: translateY(-1px); filter: brightness(1.04); }
+.focus-card .l { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; font-weight: 700; }
+.focus-card .v { font-size: 48px; font-weight: 700; line-height: 1; margin: 8px 0 6px; font-variant-numeric: tabular-nums; }
+.focus-card .s { font-size: 12.5px; }
+.focus-card.iob { background: #0b7a5c; border-color: transparent; color: #fff; }
+.focus-card.iris { background: #5b3fb5; border-color: transparent; color: #fff; }
+.focus-card.iob .l, .focus-card.iris .l { color: rgba(255,255,255,.85); }
+.focus-card.iob .s, .focus-card.iris .s { color: rgba(255,255,255,.88); }
+.focus-card.pool .l { color: var(--ink-2); }
+.focus-card .pool-split { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13px; }
+.focus-card .pool-split .link { font-size: 13px; }
+@media (max-width: 900px) { .focus-strip { grid-template-columns: 1fr; } }
 .bento { display: grid; grid-template-columns: repeat(6, 1fr); grid-auto-rows: 102px; gap: 12px; }
 .bento .hero { grid-column: 1 / 3; grid-row: span var(--hr, 2); min-height: 0; }
 .bento .kpi { display: flex; flex-direction: column; justify-content: space-between; height: 100%; }

@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "data/incoming/latest.xlsx"
+      - "data/incoming/at.xlsx"
       - "data/incoming/restore.json"
       - "public/data/users.json"
       - "public/data/visibility.json"
@@ -34,7 +35,11 @@ jobs:
           BEFORE="${{ github.event.before }}"
           if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then CHANGED=""; else CHANGED=$(git diff --name-only "$BEFORE" "${{ github.sha }}" || true); fi
           echo "$CHANGED"
-          echo "ingest=$(echo "$CHANGED" | grep -qx 'data/incoming/latest.xlsx' && echo 1 || echo 0)" >> "$GITHUB_OUTPUT"
+          PARTS=""
+          if echo "$CHANGED" | grep -qx 'data/incoming/latest.xlsx'; then PARTS="$PARTS tracker"; fi
+          if echo "$CHANGED" | grep -qx 'data/incoming/at.xlsx'; then PARTS="$PARTS at"; fi
+          echo "parts=$PARTS" >> "$GITHUB_OUTPUT"
+          echo "ingest=$([ -n "$PARTS" ] && echo 1 || echo 0)" >> "$GITHUB_OUTPUT"
           echo "restore=$(echo "$CHANGED" | grep -qx 'data/incoming/restore.json' && echo 1 || echo 0)" >> "$GITHUB_OUTPUT"
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] || echo "$CHANGED" | grep -qxE 'scripts/myntra_build\.py|scripts/pipeline\.py|src/lib/schema\.json'; then REBUILD=1; else REBUILD=0; fi
           echo "rebuild=$REBUILD" >> "$GITHUB_OUTPUT"
@@ -43,9 +48,9 @@ jobs:
         with: { python-version: "3.12", cache: pip, cache-dependency-path: scripts/requirements.txt }
       - run: pip install -r scripts/requirements.txt
 
-      - name: Ingest new workbook
+      - name: Ingest new workbook(s)
         if: steps.flags.outputs.ingest == '1'
-        run: python scripts/pipeline.py ingest
+        run: python scripts/pipeline.py ingest ${{ steps.flags.outputs.parts }}
 
       - name: Restore a previous version
         if: steps.flags.outputs.ingest != '1' && steps.flags.outputs.restore == '1'

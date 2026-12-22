@@ -1,17 +1,18 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Card, Tag } from "../components/ui";
 import Upload from "./Upload";
 import Versions from "./Versions";
 import Users from "./Users";
 import Access from "./Access";
 import Quality from "./Quality";
+import ClientDeck from "./ClientDeck";
 import { verifyToken } from "../lib/github";
 import type { SessionUser } from "../auth";
 import type { Loaded } from "../data/store";
 import type { User } from "../data/types";
 
 const TKEY = "myntra_pat";
-type Sub = "refresh" | "versions" | "users" | "access" | "quality";
+type Sub = "refresh" | "versions" | "users" | "access" | "quality" | "deck";
 
 export default function AdminPanel({ me, data, users, onReload, onUsersChanged }: { me: SessionUser; data: Loaded; users: User[] | null; onReload: () => void; onUsersChanged: () => void }) {
   const [sub, setSub] = useState<Sub>("refresh");
@@ -27,8 +28,10 @@ export default function AdminPanel({ me, data, users, onReload, onUsersChanged }
     catch (e) { setErr((e as Error).message); }
     setBusy(false);
   }
+  // Seller IDs called on the live tracker (older versions have no `attempted` flag: every row was called)
+  const liveIds = useMemo(() => new Set(data.rows.filter((s) => s.attempted !== false).map((s) => s.id)), [data.rows]);
   const forget = () => { setToken(""); setLogin(null); try { localStorage.removeItem(TKEY); } catch { /* ignore */ } };
-  const subs: [Sub, string][] = [["refresh", "Refresh data"], ["versions", "Version history"], ["users", "Users"], ["access", "Client access"], ["quality", "Data quality"]];
+  const subs: [Sub, string][] = [["refresh", "Refresh data"], ["versions", "Version history"], ["users", "Users"], ["access", "Client access"], ["quality", "Data quality"], ["deck", "Client deck"]];
   return (
     <div style={{ padding: 24, display: "grid", gap: 14 }}>
       <Card title="GitHub connection" sub="Needed to publish. Use a fine-grained token limited to this one repository (Contents: read & write, Actions: read). It is kept in this browser only.">
@@ -42,11 +45,12 @@ export default function AdminPanel({ me, data, users, onReload, onUsersChanged }
         {err && <div className="callout bad" style={{ marginTop: 10 }}>{err}</div>}
       </Card>
       <div className="seg" style={{ width: "fit-content" }}>{subs.map(([k, l]) => <button key={k} className={sub === k ? "on" : ""} onClick={() => setSub(k)}>{l}</button>)}</div>
-      {sub === "refresh" && <Upload token={token} meta={data.meta} who={me.email} onDone={onReload} />}
+      {sub === "refresh" && <Upload token={token} meta={data.meta} who={me.email} liveIds={liveIds} onDone={onReload} />}
       {sub === "versions" && <Versions token={token} manifest={data.manifest} meta={data.meta} who={me.email} onDone={onReload} />}
       {sub === "users" && <Users token={token} users={users} me={me.email} onChanged={onUsersChanged} />}
       {sub === "access" && <Access token={token} visibility={data.visibility} onChanged={onReload} />}
-      {sub === "quality" && <Quality issues={data.dq} />}
+      {sub === "deck" && data.meta && <ClientDeck rows={data.rows} meta={data.meta} />}
+      {sub === "quality" && <Quality issues={data.dq} rows={data.rows} meta={data.meta} />}
     </div>
   );
 }

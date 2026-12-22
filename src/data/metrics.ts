@@ -15,6 +15,7 @@
 //  * Nothing here is stored in JSON: totals are recomputed from rows on every load/filter.
 // ------------------------------------------------------------------
 import type { Seller } from "./types";
+import buAt from "../lib/bu_at.json";
 
 export interface Win { from: string | null; to: string | null }
 export const OPEN: Win = { from: null, to: null };
@@ -43,18 +44,24 @@ export const scpSubmitted = (s: Seller) => (s.phase2 ? sl(s.phase2) === "scpsubm
 
 export type EventKey =
   | "contacted" | "connected" | "rnr" | "notReachable" | "callback" | "notInterested"
-  | "interested" | "meeting" | "registration" | "activation" | "upload" | "golive";
+  | "interested" | "iob" | "iris" | "meeting" | "registration" | "activation" | "upload" | "golive";
 
 interface EventDef { label: string; date: (s: Seller) => string | undefined; when: (s: Seller) => boolean }
 
+// Older trackers logged RNR / Not reachable as the Connectivity Status; newer ones log Connected / Not Connected and
+// carry RNR / Not reachable in the call disposition. Either counts.
+const RNR = "RNR (No Response)", NOT_REACHABLE = "Not Reachable / Switched Off";
 export const EVENTS: Record<EventKey, EventDef> = {
   contacted: { label: "Sellers contacted", date: (s) => s.callDate, when: (s) => !!s.callDate || (s.attempts ?? 0) >= 1 },
   connected: { label: "Connected sellers", date: (s) => s.callDate, when: (s) => s.connectivity === "Connected" },
-  rnr: { label: "RNR (no response)", date: (s) => s.callDate, when: (s) => s.connectivity === "RNR (No Response)" },
-  notReachable: { label: "Not reachable / switched off", date: (s) => s.callDate, when: (s) => s.connectivity === "Not Reachable / Switched Off" },
+  rnr: { label: "RNR (no response)", date: (s) => s.callDate, when: (s) => s.connectivity === RNR || s.disposition === RNR },
+  notReachable: { label: "Not reachable / switched off", date: (s) => s.callDate, when: (s) => s.connectivity === NOT_REACHABLE || s.disposition === NOT_REACHABLE },
   callback: { label: "Callbacks required", date: (s) => s.callDate, when: (s) => s.disposition === "Call Back Requested" },
   notInterested: { label: "Not interested sellers", date: (s) => s.callDate, when: (s) => s.disposition === "Not Interested" },
   interested: { label: "Interested sellers", date: interestedOn, when: (s) => !!s.interested },
+  /** Interested, IRIS not done yet (Interested for Onboarding / Onboarding WIP / Registration Submitted). Interested = this + IRIS Done. */
+  iob: { label: "Interested for Onboarding", date: interestedOn, when: (s) => !!s.interested && !s.iris },
+  iris: { label: "IRIS Done", date: interestedOn, when: (s) => !!s.iris },
   meeting: { label: "Meetings scheduled", date: meetingOn, when: meetingScheduled },
   registration: { label: "Registrations completed", date: (s) => s.regDate, when: (s) => !!s.regDate },
   activation: { label: "Accounts activated", date: (s) => s.activationDate, when: (s) => !!s.activationDate },
@@ -79,14 +86,15 @@ export function attemptsTotal(rows: Seller[], win: Win): number {
 
 // ---------------------------------------------------------------- KPIs
 export interface Kpis {
-  contacted: number; connected: number; interested: number; notInterested: number;
+  contacted: number; connected: number; interested: number; iob: number; iris: number; notInterested: number;
   callbacks: number; registration: number; activation: number; upload: number; golive: number; liveOptions: number;
   rnr: number; notReachable: number; meetings: number; attempts: number;
 }
 export function kpis(rows: Seller[], win: Win): Kpis {
   return {
     contacted: count(rows, "contacted", win), connected: count(rows, "connected", win),
-    interested: count(rows, "interested", win), notInterested: count(rows, "notInterested", win), callbacks: count(rows, "callback", win),
+    interested: count(rows, "interested", win), iob: count(rows, "iob", win), iris: count(rows, "iris", win),
+    notInterested: count(rows, "notInterested", win), callbacks: count(rows, "callback", win),
     registration: count(rows, "registration", win), activation: count(rows, "activation", win), upload: count(rows, "upload", win),
     golive: count(rows, "golive", win), liveOptions: liveOptionsTotal(rows, win), rnr: count(rows, "rnr", win),
     notReachable: count(rows, "notReachable", win), meetings: count(rows, "meeting", win), attempts: attemptsTotal(rows, win),
@@ -190,6 +198,7 @@ export function funnel(rows: Seller[], win: Win) {
     { key: "contacted" as EventKey, name: "Contacted", value: count(rows, "contacted", win) },
     { key: "connected" as EventKey, name: "Connected", value: count(rows, "connected", win) },
     { key: "interested" as EventKey, name: "Interested", value: count(rows, "interested", win) },
+    { key: "iris" as EventKey, name: "IRIS Done", value: count(rows, "iris", win) },
     { key: "registration" as EventKey, name: "Registered", value: count(rows, "registration", win) },
     { key: "activation" as EventKey, name: "Account activated", value: count(rows, "activation", win) },
     { key: "upload" as EventKey, name: "Catalogue uploaded", value: count(rows, "upload", win) },
@@ -242,7 +251,7 @@ export function notScheduledReason(s: Seller): (typeof NOT_SCHEDULED_REASONS)[nu
   return "Other";
 }
 
-export const PHASE2_OUTCOMES = ["SCP Submitted", "Seller Did Not Join", "Tech Issue while SCP", "Seller Docs Incorrect/Missing"];
+export const PHASE2_OUTCOMES = ["SCP Submitted", "IRIS Done", "Seller Did Not Join", "Tech Issue while SCP", "Seller Docs Incorrect/Missing"];
 export const NOT_YET_SUBMITTED = "Not yet submitted";
 /** Outcome of a scheduled meeting: tracker Phase 2; if blank, calendar SCP Done = SCP Submitted, else Not yet submitted. */
 export function scheduledOutcome(s: Seller): string {
@@ -325,13 +334,88 @@ export function bucketize(vals: (number | undefined)[], buckets: [string, number
   return buckets.map(([name, lo, hi]) => ({ name, value: v.filter((x) => x >= lo && x < hi + 1).length }));
 }
 
+// ---------------------------------------------------------------- seller pool: attempted / not attempted
+// Dispositions in a fixed order (call outcome, best first); used by every disposition chart.
+export const DISPOSITIONS = ["Interested for Onboarding", "Onboarding Process WIP", "Seller Registration Submitted", "IRIS Done", "Call Back Requested", "Not Interested", "RNR (No Response)", "Not Reachable / Switched Off", "Picked & Disconnected", "Wrong Number"];
+/** Not Interested reasons: the Sort tab's list. */
+export const NI_REASONS = ["Non-Responsive Seller", "Already on Myntra", "No Current Requirement", "Wrong Number", "Business Closed", "Other Categories/Seller", "Language Barrier Issue", "No GST with Seller", "Focuses on Offline Business", "Margin Issue", "Inventory Issue", "ASP below 200", "Abusive Seller", "Trademark Certificate Not Available"];
+export const NI_PENDING = "Reason pending";
+/** The main outcomes always show (0 included); the rarer ones only when they occur. */
+const CORE_DISPOSITIONS = new Set(["Interested for Onboarding", "IRIS Done", "Call Back Requested", "Not Interested", "RNR (No Response)", "Not Reachable / Switched Off", "Picked & Disconnected"]);
+export const dispositionTally = (rows: Seller[]) =>
+  tally(rows, (s) => s.disposition, DISPOSITIONS, "Not logged", true).filter((t) => t.value > 0 || CORE_DISPOSITIONS.has(t.name));
+export const niReasonTally = (niRows: Seller[]) => tally(niRows, (s) => s.niReason, NI_REASONS, NI_PENDING);
+
+/** Rows built before the pool join carry no `attempted` flag: every one of them was a called seller. */
+export const isAttempted = (s: Seller) => s.attempted !== false;
+export const poolStatus = (s: Seller) => (isAttempted(s) ? "Attempted" : "Not attempted");
+
+export interface AtRow { at: string; attemptedSellers: number; notAttemptedSellers: number; attemptedCount: number; notAttemptedCount: number }
+/** Targeted ATs from the AT file, split by attempted / not attempted (sellers with the AT, and summed AT counts).
+ *  AT names overlap (e.g. "Kurtis" and "Women Kurtis" often carry the same listings), so totals across ATs double count. */
+export function atBreakdown(rows: Seller[]): AtRow[] {
+  const m = new Map<string, AtRow>();
+  for (const s of rows) {
+    if (!s.ats) continue;
+    const a = isAttempted(s);
+    for (const [at, n] of Object.entries(s.ats)) {
+      if (!(n > 0)) continue;
+      let r = m.get(at);
+      if (!r) { r = { at, attemptedSellers: 0, notAttemptedSellers: 0, attemptedCount: 0, notAttemptedCount: 0 }; m.set(at, r); }
+      if (a) { r.attemptedSellers++; r.attemptedCount += n; } else { r.notAttemptedSellers++; r.notAttemptedCount += n; }
+    }
+  }
+  return [...m.values()].sort((x, y) => y.attemptedSellers + y.notAttemptedSellers - (x.attemptedSellers + x.notAttemptedSellers) || x.at.localeCompare(y.at));
+}
+
+export interface BuAtRow {
+  bu: string; name: string; ats: string[]; attempted: Seller[]; notAttempted: Seller[];
+  /** sellers summed over the category's ATs (a seller counts once per AT) - the "Sellers" figure used in the client deck */
+  attemptedEntries: number; notAttemptedEntries: number; attemptedCount: number; notAttemptedCount: number;
+}
+/** BU -> category view of the targeted ATs (mapping: src/lib/bu_at.json). Seller lists are unique per row. */
+export function buAtBreakdown(rows: Seller[]): { bu: string; attempted: Seller[]; notAttempted: Seller[]; cats: BuAtRow[] }[] {
+  const mapped = new Set(buAt.categories.flatMap((c) => c.ats));
+  const unmapped = [...new Set(rows.flatMap((s) => Object.keys(s.ats ?? {})))].filter((at) => !mapped.has(at)).sort();
+  const defs = unmapped.length ? [...buAt.categories, { bu: "Not mapped", name: "Not mapped to a BU", ats: unmapped }] : buAt.categories;
+  const out = new Map<string, BuAtRow[]>();
+  for (const d of defs) {
+    const r: BuAtRow = { ...d, attempted: [], notAttempted: [], attemptedEntries: 0, notAttemptedEntries: 0, attemptedCount: 0, notAttemptedCount: 0 };
+    for (const s of rows) {
+      const ns = d.ats.map((at) => s.ats?.[at] ?? 0).filter((n) => n > 0);
+      if (!ns.length) continue;
+      const sum = ns.reduce((a, b) => a + b, 0);
+      if (isAttempted(s)) { r.attempted.push(s); r.attemptedEntries += ns.length; r.attemptedCount += sum; }
+      else { r.notAttempted.push(s); r.notAttemptedEntries += ns.length; r.notAttemptedCount += sum; }
+    }
+    if (r.attempted.length || r.notAttempted.length) out.set(d.bu, [...(out.get(d.bu) ?? []), r]);
+  }
+  const uniq = (l: Seller[]) => [...new Set(l)];
+  return [...out].map(([bu, cats]) => ({ bu, cats, attempted: uniq(cats.flatMap((c) => c.attempted)), notAttempted: uniq(cats.flatMap((c) => c.notAttempted)) }));
+}
+
+/** Pool coverage per lead group, computed from the rows (so filters apply). */
+export function poolGroupsOf(rows: Seller[]): { group: string; pool: number; called: number }[] {
+  const m = new Map<string, { pool: number; called: number }>();
+  for (const s of rows) {
+    const g = s.group ?? "Not in pool";
+    const r = m.get(g) ?? { pool: 0, called: 0 };
+    r.pool++; if (isAttempted(s)) r.called++;
+    m.set(g, r);
+  }
+  const key = (g: string) => [/^(left|no |not )/i.test(g) ? 1 : 0, g.toLowerCase().replace(/\d+/g, (d) => d.padStart(6, "0"))] as const;
+  return [...m].map(([group, v]) => ({ group, ...v })).sort((a, b) => { const x = key(a.group), y = key(b.group); return x[0] - y[0] || x[1].localeCompare(y[1]); });
+}
+
 // ---------------------------------------------------------------- filters
 export interface Filters {
-  q: string; category: string[]; stage: string[]; disposition: string[];
+  q: string; pool: string[]; group: string[]; category: string[]; stage: string[]; disposition: string[];
   connectivity: string[]; priority: string[]; competitor: string[];
 }
-export const NO_FILTERS: Filters = { q: "", category: [], stage: [], disposition: [], connectivity: [], priority: [], competitor: [] };
+export const NO_FILTERS: Filters = { q: "", pool: [], group: [], category: [], stage: [], disposition: [], connectivity: [], priority: [], competitor: [] };
 export const FILTER_FIELDS: { key: Exclude<keyof Filters, "q">; label: string; pick: (s: Seller) => string | undefined }[] = [
+  { key: "pool", label: "Attempted status", pick: poolStatus },
+  { key: "group", label: "Lead group", pick: (s) => s.group },
   { key: "category", label: "Category", pick: (s) => s.category },
   { key: "stage", label: "Current stage", pick: (s) => s.stage },
   { key: "disposition", label: "Call disposition", pick: (s) => s.disposition },
@@ -342,7 +426,7 @@ export const FILTER_FIELDS: { key: Exclude<keyof Filters, "q">; label: string; p
 export function applyFilters(rows: Seller[], f: Filters): Seller[] {
   const q = f.q.trim().toLowerCase();
   return rows.filter((s) => {
-    if (q && ![s.id, s.brand, s.sellerName, s.compBrand].some((x) => x && x.toLowerCase().includes(q))) return false;
+    if (q && ![s.id, s.brand, s.sellerName, s.compBrand, s.clientName].some((x) => x && x.toLowerCase().includes(q))) return false;
     for (const ff of FILTER_FIELDS) {
       const sel = f[ff.key];
       if (sel.length && !sel.includes(ff.pick(s) ?? "")) return false;

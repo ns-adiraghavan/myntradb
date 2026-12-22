@@ -39,9 +39,11 @@ export function SellerModal({ s, onClose }: { s: Seller; onClose: () => void }) 
   const c = ui.contacts?.[s.key];
   const ni = s.disposition === "Not Interested";
   type Step = { t: string; d?: string; state: "done" | "pending" | "fail"; note?: ReactNode };
-  const steps: Step[] = [
+  const steps: Step[] = s.attempted === false ? [
+    { t: "Not attempted yet", state: "pending", note: "In the seller pool; no call on the tracker yet." },
+  ] : [
     { t: "Called", d: s.callDate, state: s.callDate ? "done" : "pending", note: [s.mode && `Mode: ${s.mode}`, s.attempts != null && `Attempts: ${s.attempts}`, s.connectivity].filter(Boolean).join(" · ") },
-    { t: `Outcome: ${s.disposition ?? "–"}`, d: s.callDate, state: ni ? "fail" : s.disposition ? "done" : "pending", note: [s.dispositionLogged && s.dispositionLogged !== s.disposition ? `Logged on call: ${s.dispositionLogged}` : "", s.niReason && `Reason: ${s.niReason}`, s.agentRemark].filter(Boolean).join(" · ") },
+    { t: `Outcome: ${s.disposition ?? "–"}`, d: s.callDate, state: ni ? "fail" : s.disposition ? "done" : "pending", note: [s.dispositionSource === "sort" ? "Classified on the Sort tab" : "", s.dispositionLogged && s.dispositionLogged !== s.disposition ? `Logged on call: ${s.dispositionLogged}` : "", s.niReason && `Reason: ${s.niReason}`, s.agentRemark].filter(Boolean).join(" · ") },
   ];
   if (s.interested) {
     steps.push(
@@ -67,6 +69,7 @@ export function SellerModal({ s, onClose }: { s: Seller; onClose: () => void }) 
               {s.stage && <Tag tone="blue">{s.stage}</Tag>}{s.disposition && <Tag tone={s.interested ? "good" : ni ? "crit" : undefined}>{s.disposition}</Tag>}{s.priority && <Tag>Priority: {s.priority}</Tag>}
               {s.flags?.includes("dupId") && <Tag tone="warn">Seller ID shared with another brand</Tag>}
               {(s.mergedRows ?? 0) > 1 && <Tag>Merged from {s.mergedRows} tracker rows</Tag>}
+              {s.group && <Tag>{s.group}</Tag>}{s.attempted === false && <Tag tone="warn">Not attempted</Tag>}
             </div>
           </div>
           <button className="btn" onClick={onClose}>Close ✕</button>
@@ -85,6 +88,9 @@ export function SellerModal({ s, onClose }: { s: Seller; onClose: () => void }) 
             <Row k="Seller name" v={s.sellerName} /><Row k="Category" v={s.category} /><Row k="Existing on Myntra" v={s.existing} /><Row k="Lead type" v={s.leadType} />
             <Row k="Competitor platform" v={s.competitor} /><Row k="Brand on competitor" v={s.compBrand} /><Row k="Competitor catalogue size" v={val(s.compCatalog)} /><Row k="Competitor inventory / option" v={val(s.compInventory)} />
             <Row k="Myntra inventory" v={s.myntraInventory != null ? val(s.myntraInventory) : "Not captured"} /><Row k="Margin" v={s.margin} /><Row k="Listing price bracket" v={s.priceBracket ?? "Not captured"} />
+            {s.asp && <Row k="ASP (price range)" v={s.asp} />}{s.atBucket && <Row k="AT bucket" v={s.atBucket} />}
+            {s.clientName && <Row k="Seller name in client data" v={s.clientName} />}{s.meeshoWidth != null && <Row k="Meesho catalogue width" v={val(s.meeshoWidth)} />}
+            {s.ats && <Row k="Targeted ATs" v={Object.entries(s.ats).sort((a, b) => b[1] - a[1]).map(([a, n]) => `${a}: ${n.toLocaleString("en-IN")}`).join(" | ")} />}
             {ui.canViewContacts && <><Row k="Email" v={c?.email} /><Row k="Contact number" v={c?.phone} /><Row k="Alternate number" v={c?.altPhone} /></>}
           </div>
           {s.remarks && <div style={{ marginTop: 12 }}><div className="k lbl">Remarks / BU lead comments</div><div>{s.remarks}</div></div>}
